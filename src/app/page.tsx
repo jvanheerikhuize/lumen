@@ -272,7 +272,7 @@ export default function Home() {
   useEffect(() => {
     if (!profileReady) return;
     let cancelled = false;
-    fetch(isKidsMode ? '/api/media/trending?kids=1' : '/api/media/trending')
+    fetch(isKidsMode ? 'api/media/trending?kids=1' : 'api/media/trending')
       .then((res) => res.json())
       .then((data) => {
         if (cancelled) return;

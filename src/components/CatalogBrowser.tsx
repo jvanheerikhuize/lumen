@@ -66,7 +66,7 @@ async function fetchPage(
   params.set('skip', String(pageIndex * CINEMETA_PAGE));
   if (genre) params.set('genre', genre);
   if (isKidsMode) params.set('kids', '1');
-  const res = await fetch(`/api/catalog?${params.toString()}`);
+  const res = await fetch(`api/catalog?${params.toString()}`);
   if (!res.ok) throw new Error(`Catalog request failed (${res.status})`);
   const data = await res.json();
   return { items: data.items || [], hasMore: Boolean(data.hasMore) };

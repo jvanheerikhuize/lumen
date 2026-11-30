@@ -95,7 +95,7 @@ function scheduleRelease(magnet: string) {
     magnet,
     setTimeout(() => {
       pendingRelease.delete(magnet);
-      fetch(`/api/stream/release?magnet=${encodeURIComponent(magnet)}`, { method: 'POST', keepalive: true }).catch(() => {});
+      fetch(`api/stream/release?magnet=${encodeURIComponent(magnet)}`, { method: 'POST', keepalive: true }).catch(() => {});
     }, 1500)
   );
 }
@@ -210,7 +210,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const sourceQuery = magnet
     ? `magnet=${encodeURIComponent(magnet)}${fileIndex !== undefined ? `&fileIndex=${fileIndex}` : ''}`
     : `url=${encodeURIComponent(source?.url || '')}`;
-  const directUrl = magnet ? `/api/stream?${sourceQuery}` : source?.url || '';
+  const directUrl = magnet ? `api/stream?${sourceQuery}` : source?.url || '';
   // Live/HLS streams can't be probed or converted: go straight to playback.
   const skipProbe = isLive || /\.m3u8(\?|$)/i.test(directUrl);
   const phase: Phase = rawPhase === 'probing' && skipProbe ? 'ready' : rawPhase;
@@ -218,9 +218,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [liveRelay, setLiveRelay] = useState(false);
   const activeUrl =
     mode === 'transcode'
-      ? `/api/playback/transcode?${sourceQuery}&start=${offset.toFixed(2)}${selectedAudioIndex !== undefined ? `&audioStream=${selectedAudioIndex}` : ''}`
+      ? `api/playback/transcode?${sourceQuery}&start=${offset.toFixed(2)}${selectedAudioIndex !== undefined ? `&audioStream=${selectedAudioIndex}` : ''}`
       : isLive && liveRelay && /^https?:\/\//i.test(directUrl)
-        ? `/api/live/proxy?url=${encodeURIComponent(directUrl)}`
+        ? `api/live/proxy?url=${encodeURIComponent(directUrl)}`
         : directUrl;
 
   useEffect(() => {
@@ -310,7 +310,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         const size = prepareRef.current?.fileSize || 0;
         const { duration: dur } = timeline.current;
         const from = size && dur > 0 ? Math.floor((filmTime() / dur) * size) : 0;
-        const res = await fetch(`/api/stream/prepare?${sourceQuery}&from=${from}`);
+        const res = await fetch(`api/stream/prepare?${sourceQuery}&from=${from}`);
         if (!res.ok) throw new Error(`prepare failed: ${res.status}`);
         const data: PrepareStatus = await res.json();
         if (cancelled) return;
@@ -348,7 +348,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     let cancelled = false;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 60_000);
-    fetch(`/api/playback/probe?${sourceQuery}`, { signal: controller.signal })
+    fetch(`api/playback/probe?${sourceQuery}`, { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((info) => {
         if (cancelled) return;
@@ -361,7 +361,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             id: `emb-${s.index}`,
             lang: s.language || 'und',
             label: `${formatLang(s.language || 'und')}${s.title ? ` (${s.title})` : ''} · Embedded`,
-            src: `/api/subtitles/embedded?${sourceQuery}&stream=${s.index}`,
+            src: `api/subtitles/embedded?${sourceQuery}&stream=${s.index}`,
           }));
           setEmbeddedSubs(emb);
         }
@@ -522,7 +522,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       qs.set('season', String(season ?? 1));
       qs.set('episode', String(episode ?? 1));
     }
-    fetch(`/api/subtitles?${qs.toString()}`)
+    fetch(`api/subtitles?${qs.toString()}`)
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;

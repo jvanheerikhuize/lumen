@@ -92,7 +92,7 @@ function IndexerSection({
     setTesting(true);
     setStatus(null);
     try {
-      const res = await fetch('/api/integrations/test', {
+      const res = await fetch('api/integrations/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type, hostUrl: settings[urlKey], apiKey: settings[apiKeyKey] }),
@@ -177,11 +177,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
       // no saved settings
     }
     let cancelled = false;
-    fetch('/api/integrations')
+    fetch('api/integrations')
       .then((r) => r.json())
       .then((d: IntegrationState) => !cancelled && setIntegrations(d))
       .catch(() => {});
-    fetch('/api/health')
+    fetch('api/health')
       .then((r) => r.json())
       .then((d: { ffmpeg?: boolean }) => !cancelled && setFfmpegReady(Boolean(d.ffmpeg)))
       .catch(() => !cancelled && setFfmpegReady(false));

@@ -89,14 +89,15 @@ func TestRewritePlaylist(t *testing.T) {
 }
 
 func TestREQ0010_ServeLiveProxyRewritesManifestAndSetsCORS(t *testing.T) {
-	// Verify relayPlaylist rewrites relative segment and key URIs to /api/live/proxy?url=...
+	// Verify relayPlaylist rewrites segment and key URIs to proxy?url=..., relative to the playlist URL
+	// (served at /api/live/proxy) so the relay keeps working behind a path prefix.
 	manifest := "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\nseg01.ts\n"
 	rewritten := relayPlaylist(manifest, "https://stream.example.com/live/index.m3u8")
-	if !strings.Contains(rewritten, `/api/live/proxy?url=https%3A%2F%2Fstream.example.com%2Flive%2Fkey.bin`) {
-		t.Fatalf("expected key URI rewritten to /api/live/proxy?url=..., got:\n%s", rewritten)
+	if !strings.Contains(rewritten, `URI="proxy?url=https%3A%2F%2Fstream.example.com%2Flive%2Fkey.bin"`) {
+		t.Fatalf("expected key URI rewritten to proxy?url=..., got:\n%s", rewritten)
 	}
-	if !strings.Contains(rewritten, `/api/live/proxy?url=https%3A%2F%2Fstream.example.com%2Flive%2Fseg01.ts`) {
-		t.Fatalf("expected segment URI rewritten to /api/live/proxy?url=..., got:\n%s", rewritten)
+	if !strings.Contains(rewritten, "\nproxy?url=https%3A%2F%2Fstream.example.com%2Flive%2Fseg01.ts") {
+		t.Fatalf("expected segment URI rewritten to proxy?url=..., got:\n%s", rewritten)
 	}
 
 	// Verify ServeLiveProxy rejects unallowed hosts and sets Access-Control-Allow-Origin: *

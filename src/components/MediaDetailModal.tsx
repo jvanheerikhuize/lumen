@@ -41,7 +41,7 @@ export function buildMediaRequest(
   season: number,
   episode: number
 ): { url: string; headers: Record<string, string> } {
-  let url = `/api/media/${encodeURIComponent(String(media.id))}?type=${media.mediaType}`;
+  let url = `api/media/${encodeURIComponent(String(media.id))}?type=${media.mediaType}`;
   if (media.imdbId) url += `&imdbId=${media.imdbId}`;
   if (media.mediaType === 'tv') url += `&season=${season}&episode=${episode}`;
   const headers: Record<string, string> = {};
@@ -136,7 +136,7 @@ export const MediaDetailModal: React.FC<MediaDetailModalProps> = ({
   useEffect(() => {
     if (!statusImdb) return;
     let cancelled = false;
-    fetch(`/api/tvmaze/show?imdbId=${statusImdb}`)
+    fetch(`api/tvmaze/show?imdbId=${statusImdb}`)
       .then((r) => r.json())
       .then((data: ShowStatus) => !cancelled && data?.status && setShowStatus(data))
       .catch(() => {});
