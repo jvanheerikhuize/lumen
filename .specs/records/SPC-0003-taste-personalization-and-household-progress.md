@@ -4,7 +4,7 @@ title: Taste personalization, fresh discovery, and household progress sync
 status: draft
 tier: feature
 depends_on: [SPC-0001]
-requirements: [REQ-0007, REQ-0008, REQ-0009]
+requirements: [REQ-0007, REQ-0008, REQ-0009, REQ-0014]
 ---
 
 ## Purpose

@@ -32,6 +32,8 @@ interface NavbarProps {
   onSwitchProfile?: (profileId: string) => void;
   onAddProfile?: (name: string, isKids?: boolean) => void;
   onOpenProfileManager?: () => void;
+  /** Behind the sign-in gateway: show the gateway's account menu instead of the profile switcher. */
+  accountMenu?: boolean;
 }
 
 export const PROFILE_BADGE_CLASSES: Record<string, string> = {
@@ -61,6 +63,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSwitchProfile,
   onAddProfile,
   onOpenProfileManager,
+  accountMenu = false,
 }) => {
   const [scrolled, setScrolled] = useState(false);
   const [query, setQuery] = useState('');
@@ -367,7 +370,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </div>
 
-          {profiles.length > 0 && onSwitchProfile && activeMember && (
+          {accountMenu && <gate-user-menu />}
+
+          {!accountMenu && profiles.length > 0 && onSwitchProfile && activeMember && (
             <div ref={profileRef} className="relative">
               {(() => {
                 const badgeClass = PROFILE_BADGE_CLASSES[activeMember.color] || PROFILE_BADGE_CLASSES.rose;

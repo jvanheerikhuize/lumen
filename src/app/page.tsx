@@ -10,6 +10,7 @@ import { VideoPlayerModal, SubtitleQuery, PlayableSource } from '@/components/Vi
 import { rankSources } from '@/lib/streaming/pickSource';
 import { SettingsModal } from '@/components/SettingsModal';
 import { ProfileManagerModal } from '@/components/ProfileManagerModal';
+import { fetchGatewayIdentity, loadGatewayMenu, lumenColor, type GatewayIdentity } from '@/lib/gateway';
 import { LiveChannelsGrid } from '@/components/LiveChannelsGrid';
 import { CatalogBrowser } from '@/components/CatalogBrowser';
 import { PageHeader } from '@/components/PageHeader';
@@ -44,6 +45,7 @@ import {
   saveWatchProgress,
   setActiveProfileId,
   syncStateFromServer,
+  adoptLocalStateForAccount,
   WatchProgressEntry,
 } from '@/lib/watchProgress';
 import { Button, Chip } from '@/components/ds';
@@ -166,6 +168,7 @@ export default function Home() {
   const [home, setHome] = useState<HomeData | null>(null);
   const [profiles, setProfiles] = useState<HouseholdMember[]>(DEFAULT_HOUSEHOLD_PROFILES);
   const [activeProfileId, setActiveProfileState] = useState<string>('default');
+  const [gatewayAccount, setGatewayAccount] = useState<GatewayIdentity | null>(null);
   const [profileReady, setProfileReady] = useState(false);
   const [taste, setTaste] = useState<TasteProfile>({
     genreScores: {},
@@ -247,8 +250,35 @@ export default function Home() {
     }
   }, []);
 
-  // Load persisted profile state and sync with LAN server once on mount.
+  // Load persisted profile state and sync with LAN server once on mount. Behind the sign-in gateway
+  // the viewer profile is the signed-in account's own profile (REQ-0014).
   useEffect(() => {
+    let cancelled = false;
+    void fetchGatewayIdentity().then((identity) => {
+      if (cancelled) return;
+      if (!identity) {
+        bootstrapProfiles();
+        return;
+      }
+      setGatewayAccount(identity);
+      loadGatewayMenu();
+      adoptLocalStateForAccount(identity.profileId, identity.kids);
+      const member: HouseholdMember = {
+        id: identity.profileId,
+        name: identity.name,
+        color: lumenColor(identity.color),
+        ...(identity.kids ? { isKids: true } : {}),
+      };
+      saveHouseholdProfiles([member], false);
+      setActiveProfileId(identity.profileId);
+      bootstrapProfiles();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function bootstrapProfiles() {
     const localProfiles = getHouseholdProfiles();
     const rawActiveId = getActiveProfileId();
     const initialProfileId = localProfiles.some((p) => p.id === rawActiveId)
@@ -266,7 +296,7 @@ export default function Home() {
       setTaste(getTasteProfile());
       setWatchProgress(synced.watchProgress);
     });
-  }, []);
+  }
 
   // Load home trending rows tailored to standard vs Kids mode.
   useEffect(() => {
@@ -608,9 +638,10 @@ export default function Home() {
         onOpenSettingsModal={() => setIsSettingsModalOpen(true)}
         profiles={profiles}
         activeProfileId={activeProfileId}
-        onSwitchProfile={(id) => handleSwitchProfile(id)}
-        onAddProfile={(name, kids) => void handleAddProfile(name, kids)}
-        onOpenProfileManager={() => setIsProfileManagerOpen(true)}
+        accountMenu={Boolean(gatewayAccount)}
+        onSwitchProfile={gatewayAccount ? undefined : (id) => handleSwitchProfile(id)}
+        onAddProfile={gatewayAccount ? undefined : (name, kids) => void handleAddProfile(name, kids)}
+        onOpenProfileManager={gatewayAccount ? undefined : () => setIsProfileManagerOpen(true)}
       />
 
       {activeTab === 'home' ? (

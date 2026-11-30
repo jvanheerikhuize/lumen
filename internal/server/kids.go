@@ -51,6 +51,10 @@ var kidsAnimeGenres = []string{
 }
 
 func isKidsModeRequest(r *http.Request) bool {
+	// A gateway kids account is always in kids mode, whatever the client asks for (REQ-0014).
+	if id, ok := identityFrom(r); ok && id.Kids {
+		return true
+	}
 	v := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("kids")))
 	return v == "1" || v == "true" || v == "yes"
 }
