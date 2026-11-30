@@ -3,7 +3,7 @@ id: SPC-0001
 title: Core catalog discovery, stream resolution, and adaptive playback skeleton
 status: active
 tier: skeleton
-requirements: [REQ-0001, REQ-0002, REQ-0003, REQ-0004, REQ-0005]
+requirements: [REQ-0001, REQ-0002, REQ-0003, REQ-0004, REQ-0005, REQ-0013]
 ---
 
 ## Purpose

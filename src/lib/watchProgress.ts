@@ -280,7 +280,7 @@ let syncTimeout: ReturnType<typeof setTimeout> | null = null;
 const pendingRemovedMediaIds = new Set<string>();
 const pendingRemovedChannelIds = new Set<string>();
 
-/** Immediately push client state to `/api/state`, cancelling any pending debounce timer. */
+/** Immediately push client state to `api/state`, cancelling any pending debounce timer. */
 export async function flushStateToServer(): Promise<void> {
   if (typeof window === 'undefined') return;
   if (syncTimeout) {
@@ -296,7 +296,7 @@ export async function flushStateToServer(): Promise<void> {
   pendingRemovedMediaIds.clear();
   pendingRemovedChannelIds.clear();
   try {
-    await fetch(`/api/state?profile=${encodeURIComponent(profileId)}`, {
+    await fetch(`api/state?profile=${encodeURIComponent(profileId)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ profileId, profiles, watchProgress, favoriteChannelIds, removedMediaIds, removedChannelIds }),
@@ -306,7 +306,7 @@ export async function flushStateToServer(): Promise<void> {
   }
 }
 
-/** Debounced background push of client watch progress & favorites to `/api/state` for LAN device sync. */
+/** Debounced background push of client watch progress & favorites to `api/state` for LAN device sync. */
 export function pushStateToServer(): void {
   if (typeof window === 'undefined') return;
   if (syncTimeout) clearTimeout(syncTimeout);
@@ -328,7 +328,7 @@ export async function syncStateFromServer(profileOverride?: string): Promise<{
   const localProgress = getWatchProgressList();
   const localFavorites = getFavoriteChannelIds();
   try {
-    const res = await fetch(`/api/state?profile=${encodeURIComponent(profileId)}`, { cache: 'no-store' });
+    const res = await fetch(`api/state?profile=${encodeURIComponent(profileId)}`, { cache: 'no-store' });
     if (!res.ok) return { profileId, profiles: localProfiles, watchProgress: localProgress, favoriteChannelIds: localFavorites };
     const data = await res.json();
     const serverProfiles: HouseholdMember[] =

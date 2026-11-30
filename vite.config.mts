@@ -6,6 +6,8 @@ import react from '@vitejs/plugin-react';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+  // Relative base so the SPA works at / and behind a path prefix such as /lumen/.
+  base: './',
   plugins: [react()],
   resolve: {
     alias: {

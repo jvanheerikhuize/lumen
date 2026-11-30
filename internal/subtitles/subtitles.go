@@ -292,7 +292,7 @@ func FindSubtitles(ctx context.Context, params FindSubtitlesParams) []SubtitleOp
 			ID:    subID,
 			Lang:  s.Lang,
 			Label: label,
-			Src:   "/api/subtitles/vtt?url=" + qURL,
+			Src:   "api/subtitles/vtt?url=" + qURL, // relative to the page, works behind a path prefix
 		})
 	}
 

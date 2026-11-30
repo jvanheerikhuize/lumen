@@ -56,7 +56,7 @@ export const LiveChannelsGrid: React.FC<LiveChannelsGridProps> = ({ onPlayChanne
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/live')
+    fetch('api/live')
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;
@@ -138,7 +138,7 @@ export const LiveChannelsGrid: React.FC<LiveChannelsGridProps> = ({ onPlayChanne
     if (!pendingKey) return;
     let cancelled = false;
     const urls = pendingKey.split('|');
-    fetch('/api/live/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls }) })
+    fetch('api/live/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ urls }) })
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;

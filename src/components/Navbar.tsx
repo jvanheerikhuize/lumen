@@ -143,7 +143,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setSearching(true);
-      fetch(`/api/search?q=${encodeURIComponent(q)}${isKidsMode ? '&kids=1' : ''}`, {
+      fetch(`api/search?q=${encodeURIComponent(q)}${isKidsMode ? '&kids=1' : ''}`, {
         signal: controller.signal,
       })
         .then((r) => r.json())

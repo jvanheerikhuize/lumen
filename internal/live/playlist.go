@@ -58,8 +58,9 @@ func RewritePlaylist(text string, base string, mapFn func(absoluteURL string) st
 	return strings.Join(out, "\n")
 }
 
-// RelayProxyPath is the canonical proxy path prefix for rewritten HLS playlist references (REQ-0010).
-const RelayProxyPath = "/api/live/proxy?url="
+// RelayProxyPath is the proxy reference written into rewritten HLS playlists (REQ-0010). It is relative
+// to the playlist URL (served by /api/live/proxy), so it resolves correctly behind a path prefix.
+const RelayProxyPath = "proxy?url="
 
 var (
 	hostAllowMu  sync.Mutex
