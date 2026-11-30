@@ -105,6 +105,36 @@ export function clearProfileLocalState(profileId: string): void {
   }
 }
 
+/**
+ * One-time hand-over when a device first signs in through the gateway: the progress, favourite
+ * channels and taste of the profile this device used before move to the account's own profile,
+ * unless that profile already has data on this device. Kids and adult data are never mixed.
+ */
+export function adoptLocalStateForAccount(accountProfileId: string, accountIsKids: boolean): void {
+  if (typeof window === 'undefined') return;
+  const flag = `lumen_sso_adopted_v1:${accountProfileId}`;
+  try {
+    if (localStorage.getItem(flag)) return;
+    localStorage.setItem(flag, String(Date.now()));
+    const fromId = getActiveProfileId();
+    if (fromId === accountProfileId) return;
+    const fromMember = getHouseholdProfiles().find((p) => p.id === fromId);
+    if (Boolean(fromMember?.isKids) !== accountIsKids) return;
+    const tasteKey = (id: string) => (id === 'default' ? 'screentime_taste_v1' : `screentime_taste_v1:${id}`);
+    const pairs: [string, string][] = [
+      [progressStorageKey(fromId), progressStorageKey(accountProfileId)],
+      [favoriteChannelsStorageKey(fromId), favoriteChannelsStorageKey(accountProfileId)],
+      [tasteKey(fromId), tasteKey(accountProfileId)],
+    ];
+    for (const [from, to] of pairs) {
+      const value = localStorage.getItem(from);
+      if (value && !localStorage.getItem(to)) localStorage.setItem(to, value);
+    }
+  } catch {
+    // ignore storage failures; the account simply starts fresh
+  }
+}
+
 function progressStorageKey(profileId = getActiveProfileId()): string {
   return profileId === 'default' ? PROGRESS_STORAGE_KEY : `${PROGRESS_STORAGE_KEY}:${profileId}`;
 }

@@ -102,6 +102,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/subtitles/vtt", s.handleSubtitlesVTT)
 	s.mux.HandleFunc("GET /api/subtitles/embedded", s.handleSubtitlesEmbedded)
 
+	s.mux.HandleFunc("GET /api/identity", s.handleIdentity)
 	s.mux.HandleFunc("GET /api/live", s.handleLive)
 	s.mux.HandleFunc("GET /api/live/proxy", s.handleLiveProxy)
 	s.mux.HandleFunc("POST /api/live/status", s.handleLiveStatus)
@@ -1072,7 +1073,21 @@ func (s *Server) handleSubtitlesEmbedded(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
 	chs := live.GetAllChannels(r.Context())
-	w.Header().Set("Cache-Control", "public, max-age=600")
+	if _, ok := identityFrom(r); ok {
+		// Behind the sign-in gateway the answer depends on the account; never share it between caches.
+		w.Header().Set("Cache-Control", "private, max-age=600")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=600")
+	}
+	if isKidsModeRequest(r) {
+		kidsOnly := make([]types.LiveChannel, 0, len(chs))
+		for _, ch := range chs {
+			if ch.Category == "Kids" {
+				kidsOnly = append(kidsOnly, ch)
+			}
+		}
+		chs = kidsOnly
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"channels": chs})
 }
 
@@ -1091,7 +1106,19 @@ func (s *Server) handleLiveStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetState(w http.ResponseWriter, r *http.Request) {
 	profileID := strings.TrimSpace(r.URL.Query().Get("profile"))
+	id, sso := identityFrom(r)
+	if sso {
+		// A gateway account only ever sees its own profile (REQ-0014).
+		profileID = id.ProfileID
+	}
 	st, err := s.stateStore.GetStateForProfile(r.Context(), profileID)
+	if sso {
+		if err != nil {
+			st = state.HouseholdState{ProfileID: profileID, WatchProgress: []state.WatchProgressEntry{}, FavoriteChannelIDs: []string{}}
+			err = nil
+		}
+		st.Profiles = []state.HouseholdMember{id.member()}
+	}
 	if err != nil {
 		writeJSON(w, http.StatusOK, state.HouseholdState{
 			ProfileID:          profileID,
@@ -1113,7 +1140,16 @@ func (s *Server) handlePutState(w http.ResponseWriter, r *http.Request) {
 	if patch.ProfileID == "" {
 		patch.ProfileID = strings.TrimSpace(r.URL.Query().Get("profile"))
 	}
+	id, sso := identityFrom(r)
+	if sso {
+		// A gateway account writes only its own profile and cannot change the household roster.
+		patch.ProfileID = id.ProfileID
+		patch.Profiles = nil
+	}
 	st, err := s.stateStore.UpdateState(r.Context(), patch)
+	if sso && err == nil {
+		st.Profiles = []state.HouseholdMember{id.member()}
+	}
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
