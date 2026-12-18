@@ -24,7 +24,7 @@
     "spec:index": "python3 tools/spec.py index"
   },
   "dependencies": {
-    "hls.js": "^1.7.4",
+    "hls.js": "^1.7.5",
     "lucide-react": "^1.88.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
