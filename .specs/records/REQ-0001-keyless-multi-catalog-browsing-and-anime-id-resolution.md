@@ -10,6 +10,7 @@ The system MUST provide zero-configuration browsing and search across Movies, Se
 - **Movies & Series catalogs**: Support trending, popular, top-rated, genre-filtered, and release-year-filtered views, plus full title details with IMDb identifiers, cast, runtime, ratings, and season/episode lists.
 - **Anime catalogs**: Support trending, current-season, popular, and top-rated views, and automatically cross-reference each seasonal anime entry (`anilist:<id>`) against the community anime mapping dataset (refreshed every `24 hours` with fallback mirror support) to resolve its `kitsuId` (for episode stream queries) and `imdbId` + `season` number (for subtitle queries).
 - **Unified search**: Query Movie, Series, and Anime catalogs concurrently for any search query of at least `2` characters.
+- **Addressable titles**: The address of an opened title MUST open that same title after a reload or on another device, however it was found, and MUST tell a series from a film.
 
 ## Acceptance
 - Given a fresh deployment with no environment variables or API keys configured
