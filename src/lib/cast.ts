@@ -77,8 +77,9 @@ export function startBody(req: CastRequest, pass: CastPass) {
   };
 }
 
-/** What to tell the viewer when a cast is over; null when they stopped it here themselves. */
-export function castOutcome(view: CastView, stoppedHere: boolean): string | null {
+/** What to tell the viewer when a cast is over; null when they ended it here themselves, by stop or by a next cast. */
+export function castOutcome(view: CastView, stoppedHere: boolean, replacedHere = false): string | null {
+  if (replacedHere && view.reason === 'taken over by lumen') return null;
   if (view.state === 'failed') return `Casting to ${view.receiver} failed: ${view.reason || 'unknown reason'}.`;
   if (stoppedHere) return null;
   if (view.reason === 'finished') return `“${view.title}” has finished on ${view.receiver}.`;

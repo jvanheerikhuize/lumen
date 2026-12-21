@@ -6,6 +6,8 @@ import {
   Captions, AlertCircle, Check, SkipForward, SkipBack, Layers, PictureInPicture2, Settings, Cast,
 } from 'lucide-react';
 import Hls from 'hls.js';
+import { giveUpReason, GIVE_UP_TEXT } from '@/lib/failover';
+import { PlayJournal, type SourceOutcome } from '@/lib/playJournal';
 import { formatTime } from '@/lib/formatTime';
 import type { CastRequest, Television } from '@/lib/cast';
 import { formatLang, getPreferredSubtitleLang, matchesLanguage, setPreferredSubtitleLang } from '@/lib/subtitleLanguages';
@@ -24,6 +26,10 @@ export interface PlayableSource {
   fileIdx?: number;
   label?: string;
   image?: string;
+  quality?: string;
+  codec?: string;
+  seeds?: number;
+  size?: string;
 }
 
 interface VideoPlayerModalProps {
@@ -87,11 +93,6 @@ const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 // Seconds that must be available ahead before (re)starting after a stall; doubles per stall.
 const START_BUFFER_SECONDS = 15;
 const MAX_BUFFER_SECONDS = 60;
-// Failover thresholds while a torrent is still preparing.
-const NO_PEERS_MS = 25_000;
-const SLOW_CHECK_MS = 30_000;
-const MAX_PREPARE_MS = 90_000;
-const MAX_ETA_SECONDS = 90;
 // Mid-playback: switch source if a stall on a too-slow swarm lasts this long.
 const MAX_STALL_MS = 45_000;
 
@@ -182,6 +183,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [showControls, setShowControls] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const offline = (message: string) => {
+    journal.current?.left('offline');
+    setError(message);
+  };
   const [castingTo, setCastingTo] = useState<string | null>(null);
 
   const [externalSubs, setExternalSubs] = useState<SubtitleOption[]>([]);
@@ -192,6 +197,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const toggleMenu = (menu: Menu) => setOpenMenu((current) => (current === menu ? null : menu));
 
   const wantPlay = useRef(true);
+  const journal = useRef<PlayJournal | null>(null);
   const autoPausing = useRef(false);
   const justSeeked = useRef(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -232,6 +238,26 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     sourceStartedAt.current = Date.now();
   }, [sourceIndex, fileOverride]);
 
+  // The playback journal follows this visit (REQ-0018). Closing the page counts as closing the player.
+  const kind = isLive ? 'live' : (subtitleQuery?.mediaType ?? 'movie');
+  useEffect(() => {
+    const j = new PlayJournal(kind, sources.length);
+    journal.current = j;
+    const close = () => j.close();
+    window.addEventListener('pagehide', close);
+    return () => {
+      window.removeEventListener('pagehide', close);
+      close();
+    };
+    // One visit is one journal, whatever changes in it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const s = sources[sourceIndex];
+    if (!s) return;
+    journal.current?.source({ torrent: Boolean(s.magnet), live: isLive, quality: s.quality, codec: s.codec, seeds: s.seeds, size: s.size });
+  }, [sourceIndex, sources, isLive]);
+
   // Lock page scroll behind the player.
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -271,8 +297,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   }, []);
 
   const selectSource = useCallback(
-    (nextIdx: number, keepPosition: boolean, noticeMsg?: string) => {
+    (nextIdx: number, keepPosition: boolean, noticeMsg?: string, why: SourceOutcome = 'viewer') => {
       if (nextIdx < 0 || nextIdx >= sources.length || nextIdx === sourceIndex) return;
+      journal.current?.left(why);
       resumeAt.current = keepPosition && !isLive ? filmTime() : 0;
       if (noticeMsg) setNotice(noticeMsg);
       setFileOverride(undefined);
@@ -284,13 +311,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   );
 
   const tryNextSource = useCallback(
-    (reason: string, keepPosition: boolean) => {
+    (reason: string, keepPosition: boolean, why: SourceOutcome) => {
       const next = sourceIndex + 1;
       if (next >= sources.length) {
+        journal.current?.left(why);
         setError(`${reason} No other sources are available for this title.`);
         return;
       }
-      selectSource(next, keepPosition, `${reason} Switching to another source (${next + 1} of ${sources.length})…`);
+      selectSource(next, keepPosition, `${reason} Switching to another source (${next + 1} of ${sources.length})…`, why);
     },
     [sourceIndex, sources.length, selectSource]
   );
@@ -304,6 +332,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     const t = setTimeout(() => setNotice(null), 6000);
     return () => clearTimeout(t);
   }, [notice]);
+
+  const phaseRef = useRef<Phase>(rawPhase);
+  useEffect(() => {
+    phaseRef.current = rawPhase;
+  }, [rawPhase]);
 
   // --- 1. Torrent status: pre-buffer, stats, and failover while preparing ---
   useEffect(() => {
@@ -323,18 +356,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         prepareRef.current = data;
         setPrepare(data);
 
-        setPhase((p) => {
-          if (p !== 'preparing') return p;
-          if (data.state === 'ready') return 'probing';
-          const elapsed = Date.now() - sourceStartedAt.current;
-          const remaining = Math.max(0, data.headTarget - data.headBytes);
-          const eta = data.downloadSpeed > 0 ? remaining / data.downloadSpeed : Infinity;
-          if (data.state === 'error') tryNextRef.current('Couldn’t connect to this source.', false);
-          else if (elapsed > NO_PEERS_MS && data.peers === 0) tryNextRef.current('No peers for this source.', false);
-          else if (elapsed > SLOW_CHECK_MS && data.state === 'buffering' && eta > MAX_ETA_SECONDS) tryNextRef.current('This source is too slow.', false);
-          else if (elapsed > MAX_PREPARE_MS) tryNextRef.current('This source is too slow.', false);
-          return p;
-        });
+        if (phaseRef.current !== 'preparing') return;
+        journal.current?.preparing(data);
+        if (data.state === 'ready') {
+          journal.current?.ready();
+          setPhase((p) => (p === 'preparing' ? 'probing' : p));
+          return;
+        }
+        const why = giveUpReason(data, Date.now() - sourceStartedAt.current);
+        if (why) tryNextRef.current(GIVE_UP_TEXT[why], false, why);
       } catch {
         if (!cancelled && ++failures >= 6) setError('The streaming server isn’t responding. Try again in a moment.');
       }
@@ -418,7 +448,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         if (isLive && !liveRelay && data.type === Hls.ErrorTypes.NETWORK_ERROR) setLiveRelay(true);
         else if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !manifestFailed && networkRetries++ < 3) hls?.startLoad();
         else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries++ < 2) hls?.recoverMediaError();
-        else setError(isLive ? 'This channel is offline or not available in your region right now.' : 'Could not load this stream.');
+        else if (isLive) offline('This channel is offline or not available in your region right now.');
+        else setError('Could not load this stream.');
       });
     } else {
       video.src = activeUrl;
@@ -470,7 +501,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
         const tooSlow = bytesPerSec > 0 && !st?.complete && (st?.downloadSpeed || 0) < bytesPerSec * 0.9;
         if (!enough && tooSlow && isPlaying && Date.now() - bufferingSince.current > MAX_STALL_MS && sources.length > sourceIndex + 1) {
-          tryNextRef.current('This source can’t keep up.', true);
+          tryNextRef.current('This source can’t keep up.', true, 'cannot_keep_up');
           return;
         }
       } else {
@@ -490,6 +521,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const onWaiting = () => {
     const video = videoRef.current;
     if (!video || isLive) return;
+    if (!justSeeked.current && isPlaying) journal.current?.stalled();
     if (!justSeeked.current && isPlaying) setBufferTarget((t) => Math.min(MAX_BUFFER_SECONDS, t * 2));
     justSeeked.current = false;
     if (!video.paused) {
@@ -503,7 +535,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (phase !== 'ready' || isLive) {
       if (isLive) {
         if (!liveRelay) setLiveRelay(true);
-        else setError('Could not play this live stream.');
+        else offline('Could not play this live stream.');
       }
       return;
     }
@@ -514,7 +546,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       setBuffering(true);
       return;
     }
-    tryNextRef.current('This file couldn’t be played.', true);
+    tryNextRef.current('This file couldn’t be played.', true, 'unplayable');
   };
 
   // --- 5. Subtitles (Embedded + OpenSubtitles) & Subtitle Delay ---
@@ -599,6 +631,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (!onCast || castingTo) return;
     setOpenMenu(null);
     setCastingTo(tv.name);
+    journal.current?.handedToTV(true); // before the player closes
     onCast({
       receiver: tv.id,
       title: displayTitle,
@@ -610,6 +643,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       url: source?.url,
       audioStream: selectedAudioIndex,
     }).catch((err: Error) => {
+      journal.current?.handedToTV(false);
       setCastingTo(null);
       setNotice(err.message);
     });
@@ -956,11 +990,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         }}
         onPlaying={() => {
           setIsPlaying(true);
+          journal.current?.playing(mode === 'transcode' ? 'convert' : isLive && liveRelay ? 'relay' : 'direct');
           setBuffering(false);
           setError(null);
           revealControls();
         }}
         onPause={() => {
+          journal.current?.paused();
           if (autoPausing.current) {
             autoPausing.current = false;
           } else {
@@ -1011,7 +1047,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           {canSkipSource && (
             <button
               type="button"
-              onClick={() => tryNextSource('Skipped.', phase === 'ready')}
+              onClick={() => tryNextSource('Skipped.', phase === 'ready', 'viewer')}
               className="mt-1 h-9 px-3.5 rounded-lg inline-flex items-center justify-center gap-1.5 bg-white/10 hover:bg-white/20 text-xs font-semibold leading-none text-white transition-colors"
             >
               <SkipForward className="w-3.5 h-3.5 shrink-0" />

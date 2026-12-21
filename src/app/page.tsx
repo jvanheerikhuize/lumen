@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { sendJournal } from '@/lib/playJournal';
 import { ShieldCheck, Shuffle, Sparkles } from 'lucide-react';
 import { Navbar, AppTab } from '@/components/Navbar';
 import { HeroBanner } from '@/components/HeroBanner';
@@ -519,10 +520,11 @@ export default function Home() {
     updateUrl(activeTab, genre, selectedMedia);
   };
 
+  const facts = (s: StreamSource) => ({ label: s.name, quality: s.quality, codec: s.codec, seeds: s.seeds, size: s.size });
   const toPlayable = (sources: StreamSource[]): PlayableSource[] =>
     sources
       .filter((s) => (s.type === 'torrent' ? Boolean(s.magnet) : Boolean(s.magnet || s.url)))
-      .map((s) => (s.magnet ? { magnet: s.magnet, fileIdx: s.fileIdx, label: s.name } : { url: s.url, label: s.name }));
+      .map((s) => (s.magnet ? { magnet: s.magnet, fileIdx: s.fileIdx, ...facts(s) } : { url: s.url, ...facts(s) }));
 
   const handlePlaySource = useCallback(
     (sources: StreamSource[], media: MediaItem, context: PlaybackContext) => {
@@ -601,7 +603,12 @@ export default function Home() {
   const startCast = cast.start;
   const handleCast = useCallback(
     async (request: CastRequest) => {
-      const view = await startCast(request);
+      const asked = Date.now();
+      const view = await startCast(request).catch((err: Error) => {
+        sendJournal({ event: 'cast', ok: false, live: request.live, ms: Date.now() - asked });
+        throw err;
+      });
+      sendJournal({ event: 'cast', ok: true, live: request.live, ms: Date.now() - asked });
       if (activePlayer?.media) {
         const { media, season, episode } = activePlayer;
         localStorage.setItem(STARTED_CAST_KEY, JSON.stringify({ castId: view.id, media, season, episode }));

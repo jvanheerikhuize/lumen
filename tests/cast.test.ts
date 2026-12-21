@@ -56,3 +56,11 @@ test('REQ-0015: a link that was not cast is given back', async () => {
   }
   assert.deepEqual(calls, ['POST api/cast-pass', 'POST ../cast/lumen/api/casts', 'DELETE api/cast-pass/tok']);
 });
+
+test('REQ-0017: casting something else over your own cast is not reported as an ending', () => {
+  const over = view({ state: 'ended', reason: 'taken over by lumen' });
+  assert.equal(castOutcome(over, false, true), null);
+  assert.match(castOutcome(over, false) || '', /taken over by lumen/); // someone else in the house did it
+  assert.match(castOutcome(view({ state: 'ended', reason: 'taken over by YouTube on the receiver' }), false, true) || '', /YouTube/);
+  assert.match(castOutcome(view({ state: 'failed', reason: 'x' }), false, true) || '', /failed/);
+});
