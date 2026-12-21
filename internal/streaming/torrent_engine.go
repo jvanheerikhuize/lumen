@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net/http"
 	"os"
@@ -314,6 +315,8 @@ func (m *TorrentEngineManager) ensureClientLocked() (*torrent.Client, error) {
 	cfg.Seed = false
 	cfg.NoUpload = false
 	cfg.ListenPort = 0 // OS-assigned ephemeral port
+	// The network's chatter about malformed messages from strangers would bury our own log.
+	cfg.Slogger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
 	cl, err := torrent.NewClient(cfg)
 	if err != nil {
 		return nil, err
@@ -555,7 +558,8 @@ func (m *TorrentEngineManager) applyFileSelectionAndPrioritiesLocked(sw *managed
 		sw.t.Piece(p).SetPriority(torrent.PiecePriorityNow)
 	}
 	for p := tailStart; p <= last && p < numPieces; p++ {
-		sw.t.Piece(p).SetPriority(torrent.PiecePriorityHigh)
+		// Playback waits for the tail as much as for the head: a file may keep its index there (FCT-0004).
+		sw.t.Piece(p).SetPriority(torrent.PiecePriorityNow)
 	}
 }
 

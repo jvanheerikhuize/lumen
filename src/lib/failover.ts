@@ -1,0 +1,36 @@
+/** When the player gives up on a torrent that is still preparing (REQ-0005). */
+export interface PrepareState {
+  state: 'connecting' | 'buffering' | 'ready' | 'error';
+  headBytes: number;
+  headTarget: number;
+  peers: number;
+  downloadSpeed: number;
+}
+
+export type GiveUp = 'error' | 'no_peers' | 'slow';
+
+export const NO_PEERS_MS = 25_000;
+export const SLOW_CHECK_MS = 30_000;
+export const MAX_ETA_SECONDS = 90;
+/** Without data coming in, and with it: a source that is nearly ready gets the time to finish. */
+export const MAX_PREPARE_MS = 90_000;
+export const MAX_PATIENT_MS = 180_000;
+/** Below this a swarm counts as standing still. */
+export const ALIVE_BYTES_PER_SEC = 256 * 1024;
+
+export function giveUpReason(s: PrepareState, elapsedMs: number): GiveUp | null {
+  if (s.state === 'ready') return null;
+  if (s.state === 'error') return 'error';
+  if (elapsedMs > NO_PEERS_MS && s.peers === 0) return 'no_peers';
+  const remaining = Math.max(0, s.headTarget - s.headBytes);
+  const eta = s.downloadSpeed > 0 ? remaining / s.downloadSpeed : Infinity;
+  if (s.state === 'buffering' && elapsedMs > SLOW_CHECK_MS && eta > MAX_ETA_SECONDS) return 'slow';
+  const alive = s.state === 'buffering' && s.downloadSpeed >= ALIVE_BYTES_PER_SEC;
+  return elapsedMs > (alive ? MAX_PATIENT_MS : MAX_PREPARE_MS) ? 'slow' : null;
+}
+
+export const GIVE_UP_TEXT: Record<GiveUp, string> = {
+  error: 'Couldn’t connect to this source.',
+  no_peers: 'No peers for this source.',
+  slow: 'This source is too slow.',
+};
