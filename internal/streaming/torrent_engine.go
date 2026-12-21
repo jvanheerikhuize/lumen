@@ -215,12 +215,17 @@ var mimeByExt = map[string]string{
 	".ts":   "video/mp2t",
 }
 
+func isVideoFile(name string) bool { return videoExtensions[strings.ToLower(filepath.Ext(name))] }
+
 // SelectTargetVideoFileIndex selects either explicitIdx (if in bounds) or the largest video file (falling back to largest file overall).
+// Providers sometimes point at a cover or subtitle (FCT-0020). Then the largest video is taken if the torrent holds one
+// clear main film; in a pack of episodes a guess could be the wrong episode, so there the index stands and the player moves on.
 func SelectTargetVideoFileIndex(files []types.TorrentFileMeta, explicitIdx *int) int {
 	if len(files) == 0 {
 		return -1
 	}
-	if explicitIdx != nil && *explicitIdx >= 0 && *explicitIdx < len(files) {
+	explicit := explicitIdx != nil && *explicitIdx >= 0 && *explicitIdx < len(files)
+	if explicit && isVideoFile(files[*explicitIdx].Name) {
 		return *explicitIdx
 	}
 	bestVideoIdx := -1
@@ -233,10 +238,19 @@ func SelectTargetVideoFileIndex(files []types.TorrentFileMeta, explicitIdx *int)
 			bestAnyLen = f.Length
 			bestAnyIdx = i
 		}
-		ext := strings.ToLower(filepath.Ext(f.Name))
-		if videoExtensions[ext] && f.Length > bestVideoLen {
+		if isVideoFile(f.Name) && f.Length > bestVideoLen {
 			bestVideoLen = f.Length
 			bestVideoIdx = i
+		}
+	}
+	if explicit {
+		for i, f := range files {
+			if i != bestVideoIdx && isVideoFile(f.Name) && f.Length > bestVideoLen/4 {
+				return *explicitIdx
+			}
+		}
+		if bestVideoIdx < 0 {
+			return *explicitIdx
 		}
 	}
 	if bestVideoIdx >= 0 {

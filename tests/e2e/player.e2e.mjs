@@ -18,7 +18,7 @@ after(async () => {
 });
 beforeEach(async () => {
   world.endCast('stopped');
-  Object.assign(world.state, { swarm: {}, prepared: [], tvOn: true });
+  Object.assign(world.state, { swarm: {}, prepared: [], tvOn: true, cover: null });
   await page.goto(world.url);
   await page.until('the home page', `document.body.innerText.includes('Test Film')`);
 });
@@ -53,6 +53,13 @@ test('REQ-0005: a nearly ready source is kept after 90 seconds, a dead one is no
   await page.until('moving pictures', PLAYING);
   await page.click('Close player');
   await page.until('the journal', `fetch('api/journal/report').then(r=>r.json()).then(r=>r.sources.no_peers>=1)`);
+});
+
+test('REQ-0005: a source that turns out to be a cover picture is skipped (FCT-0020)', async () => {
+  world.state.cover = '1';
+  await openFilm();
+  await page.until('moving pictures from the second source', `(${PLAYING})&&document.body.innerText.match(/(\\d)\\/3/)?.[1]==='2'`);
+  await page.click('Close player');
 });
 
 test('REQ-0017: cast, steer, cast again without a false alarm, and stop', async () => {

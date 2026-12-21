@@ -6,7 +6,7 @@ import {
   Captions, AlertCircle, Check, SkipForward, SkipBack, Layers, PictureInPicture2, Settings, Cast,
 } from 'lucide-react';
 import Hls from 'hls.js';
-import { giveUpReason, GIVE_UP_TEXT } from '@/lib/failover';
+import { giveUpReason, GIVE_UP_TEXT, isStillPicture, NO_PICTURE_MS } from '@/lib/failover';
 import { PlayJournal, type SourceOutcome } from '@/lib/playJournal';
 import { formatTime } from '@/lib/formatTime';
 import type { CastRequest, Television } from '@/lib/cast';
@@ -387,6 +387,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       .then((r) => (r.ok ? r.json() : null))
       .then((info) => {
         if (cancelled) return;
+        if (isStillPicture(info)) {
+          tryNextRef.current('This source holds no film.', true, 'unplayable');
+          return;
+        }
         const start = resumeAt.current;
         if (info?.duration) setKnownDuration(info.duration);
         if (Array.isArray(info?.audioStreams)) setAudioStreams(info.audioStreams);
@@ -506,6 +510,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         }
       } else {
         enough = nearEnd || a >= bufferTarget || browserIdle;
+      }
+
+      if (magnet && video.readyState < 2 && Date.now() - bufferingSince.current > NO_PICTURE_MS && sources.length > sourceIndex + 1) {
+        tryNextRef.current('This source shows no picture.', true, 'unplayable');
+        return;
       }
 
       setAhead(shown);

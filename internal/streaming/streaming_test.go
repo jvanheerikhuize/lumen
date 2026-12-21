@@ -288,3 +288,25 @@ func TestREQ0004_MediaProbeAndTranscodeClassification(t *testing.T) {
 		t.Fatalf("expected fragmented MP4 flags in args: %s", joined)
 	}
 }
+
+func TestFileIndexThatIsNotAVideo(t *testing.T) { // FCT-0020, seen live on 2026-12-21
+	f := func(name string, size int64) types.TorrentFileMeta {
+		return types.TorrentFileMeta{Name: name, Length: size}
+	}
+	at := func(i int) *int { return &i }
+	film := []types.TorrentFileMeta{f("Cfront.jpg", 70313), f("English.srt", 4655), f("The Kid.mp4", 1_190_000_000), f("sample.mp4", 20_000_000)}
+	pack := []types.TorrentFileMeta{f("cover.jpg", 70313), f("E01.mkv", 900_000_000), f("E02.mkv", 950_000_000)}
+	for _, c := range []struct {
+		files []types.TorrentFileMeta
+		idx   *int
+		want  int
+	}{
+		{film, at(0), 2}, {film, at(1), 2}, {film, at(3), 3}, {film, nil, 2},
+		{pack, at(1), 1}, {pack, at(0), 0}, // never guess an episode
+		{[]types.TorrentFileMeta{f("a.iso", 5), f("b.txt", 1)}, at(1), 1},
+	} {
+		if got := SelectTargetVideoFileIndex(c.files, c.idx); got != c.want {
+			t.Errorf("%s, asked %v: got %d, want %d", c.files[0].Name, c.idx, got, c.want)
+		}
+	}
+}
