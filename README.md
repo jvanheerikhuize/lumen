@@ -34,6 +34,7 @@ No accounts, cloud logins, or mandatory API keys required.
   - Renders a **4-layer playback timeline scrubber** (played progress, in-memory decoded browser buffer, on-disk verified swarm piece ranges with a `100% Downloaded` completion badge, and unloaded regions) plus a hover seek-readiness preview and interactive stream status legend.
   - Announces to a daily-refreshed list of live [public trackers](https://github.com/ngosang/trackerslist) and evicts idle swarms after 20 minutes.
 - **Plays Almost Anything in Any Browser:** `ffprobe` inspects every stream before playback; H.264/AAC MP4/WebM streams play directly (`206 Partial Content`), while MKV/AVI containers are remuxed (`-c:v copy`) and HEVC/AV1/AC3/DTS streams are transcoded on the fly to fragmented MP4 (`fMP4`) with full seek support and optional hardware acceleration (`LUMEN_HWACCEL`).
+- **Cast to the TV:** With a household cast service next to it, play a film, episode or live channel on a Chromecast from the player and steer it from any browser at home. The TV gets a narrow, expiring link, and HEVC becomes H.264 on the way.
 - **Embedded & External Subtitles:** Extracts embedded MKV subtitle tracks via `ffmpeg` and fetches external subtitles from OpenSubtitles, with live `±0.5s` sync adjustment (`G`/`H`).
 
 ---
@@ -170,8 +171,10 @@ Everything works out of the box with zero configuration. Optional environment va
 | `PROWLARR_URL`, `PROWLARR_API_KEY` | Query your self-hosted Prowlarr instance for every movie and series. |
 | `JACKETT_URL`, `JACKETT_API_KEY` | Query your self-hosted Jackett Torznab endpoint for every movie and series. |
 | `LUMEN_ALLOW_PRIVATE_ADDONS` | Set to `1` to allow Stremio addons hosted on private RFC1918 LAN addresses. |
+| `HOST` | Address to listen on (default: every interface). Use `127.0.0.1` behind a sign-in gateway. |
 | `LUMEN_INTERNAL_PORT` | Internal HTTP port Lumen listens on when behind a reverse proxy on `80`/`443` (defaults to `PORT` or `3000`). |
 | `LUMEN_HWACCEL` | Optional hardware video encoding: `vaapi`, `nvenc`, `qsv`, `videotoolbox`, or `none`. |
+| `LUMEN_CAST_BASE` | Lumen's address on the home LAN as the TV reaches it (such as `http://192.168.178.11/lumen`); switches casting on. |
 
 ---
 
