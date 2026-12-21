@@ -14,7 +14,7 @@ import (
 var (
 	reSizeUnit = regexp.MustCompile(`(?i)([\d.]+)\s*(TB|GB|GiB|MB|MiB)`)
 	reHEVC     = regexp.MustCompile(`x265|hevc|h\.?265`)
-	reHDR      = regexp.MustCompile(`\bhdr|dolby\s*vision|\bdv\b`)
+	reHDR      = regexp.MustCompile(`\bhdr(?:10)?(?:\+|\b)|dolby\s*vision|\bdv\b`)
 	reRemux    = regexp.MustCompile(`remux|bdremux`)
 	reCam      = regexp.MustCompile(`\b(cam|hdcam|ts|telesync|hdts)\b`)
 	reH264     = regexp.MustCompile(`x264|h\.?264|avc`)

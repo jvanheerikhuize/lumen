@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Local Discovery Origin Telemetry (`TasteProfile.discoveryMetrics`, `REQ-0007`):** Privacy-local counters (`launches`, `heroOpens`, `pickedForYouOpens`, `otherOpens`, `searchOpens`, `rerolls`) recorded on launch, Hero, *Picked for You*, Search, and manual shuffle interactions to measure `ASM-0002` across real household sessions.
 - **Empirical Corpus Updates (`FCT-0012`, `FCT-0013`):** Invalidated `ASM-0003` (`94%`) based on a 14-film subtitle end-credits timing study (`81m–181m`), promoted `FCT-0012` (`>= 97%`), promoted `REQ-0008` to `active` (`SPC-0003` `67% ready`), and added `FCT-0013` verifying algorithmic 12-launch hero non-repetition and genre convergence across 6,000 live-catalog simulations.
 
+### Fixed
+- **Real seed counts (`FCT-0019`):** A year or resolution after a word ending in "s" was read as the number of seeders, which put weak sources first for 23 of 25 popular films. Tracker names no longer make a file 4K, and an HDRip is no longer ranked as HDR.
+
 ### Changed
 - **Patient failover (`REQ-0005`):** A source that is nearly ready and still downloading is no longer dropped after 90 seconds, and the end of a file is fetched as urgently as its start (`FCT-0018`).
 - **Quiet handover (`REQ-0017`):** Casting something else over your own cast no longer reports an ending.

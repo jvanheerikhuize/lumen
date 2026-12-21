@@ -27,7 +27,7 @@ export function streamabilityScore(source: StreamSource): number {
   score += { '1080p': 300, '720p': 260, '480p': 120, Auto: 100, '4K': 40 }[source.quality] ?? 100;
 
   if (/x265|hevc|h\.?265/.test(text)) score -= 250;
-  if (/\bhdr|dolby\s*vision|\bdv\b/.test(text)) score -= 150;
+  if (/\bhdr(?:10)?(?:\+|\b)|dolby\s*vision|\bdv\b/.test(text)) score -= 150;
   if (/remux|bdremux/.test(text)) score -= 200;
   if (/\b(cam|hdcam|ts|telesync|hdts)\b/.test(text)) score -= 300;
   if (/x264|h\.?264|avc/.test(text)) score += 40;

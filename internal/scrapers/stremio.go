@@ -20,36 +20,52 @@ import (
 )
 
 var (
-	reSeeds     = regexp.MustCompile(`(?i)(?:👤|seeds?[:\s]|s[:\s])\s*(\d+)`)
-	reSize      = regexp.MustCompile(`(?i)(?:💾\s*)?(\d+(?:\.\d+)?\s*(?:GB|MB|TB|GiB|MiB))`)
+	reSeedMark  = regexp.MustCompile(`👤\s*(\d+)`)
+	reSeedWord  = regexp.MustCompile(`(?i)\b(?:seed(?:er)?s?\s*[:=]?|s:)\s*(\d+)\b`)
+	reSizeMark  = regexp.MustCompile(`(?i)💾\s*(\d+(?:\.\d+)?\s*(?:GB|MB|TB|GiB|MiB))`)
+	reSize      = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?\s*(?:GB|MB|TB|GiB|MiB))`)
+	reTracker   = regexp.MustCompile(`⚙[^\n]*`)
+	reQuality   = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(2160p|4k|1080[pi]|720p|480p)`)
 	reCodecHEVC = regexp.MustCompile(`(?i)x265|hevc`)
 	reCodecH264 = regexp.MustCompile(`(?i)x264|avc|h\.?264`)
 	reCodecAV1  = regexp.MustCompile(`(?i)av1`)
-	reCodecHDR  = regexp.MustCompile(`(?i)hdr10\+|hdr`)
+	reCodecHDR  = regexp.MustCompile(`(?i)\bhdr(?:10)?(?:\+|\b)`)
 	reCodecDV   = regexp.MustCompile(`(?i)dolby\s*vision|\bdv\b`)
 )
 
-// ParseQuality extracts canonical stream quality from description text.
+// ParseQuality extracts canonical stream quality from description text. A stated resolution wins over words such as
+// UHD, which also name the disc a smaller file was made from; the name of the tracker says nothing about the file.
 func ParseQuality(text string) string {
-	lower := strings.ToLower(text)
-	if strings.Contains(lower, "4k") || strings.Contains(lower, "2160p") || strings.Contains(lower, "uhd") {
+	lower := strings.ToLower(reTracker.ReplaceAllString(text, ""))
+	if m := reQuality.FindStringSubmatch(lower); m != nil {
+		switch m[1] {
+		case "2160p", "4k":
+			return "4K"
+		case "1080p", "1080i":
+			return "1080p"
+		default:
+			return m[1]
+		}
+	}
+	switch {
+	case strings.Contains(lower, "uhd"):
 		return "4K"
-	}
-	if strings.Contains(lower, "1080p") || strings.Contains(lower, "fhd") {
+	case strings.Contains(lower, "fhd"):
 		return "1080p"
-	}
-	if strings.Contains(lower, "720p") || strings.Contains(lower, "hd") {
+	case strings.Contains(lower, "hd"):
 		return "720p"
-	}
-	if strings.Contains(lower, "480p") || strings.Contains(lower, "sd") {
+	case strings.Contains(lower, "sd"):
 		return "480p"
 	}
 	return "Auto"
 }
 
-// ParseSeeds extracts seeder count from Stremio stream descriptions.
+// ParseSeeds extracts seeder count from Stremio stream descriptions: the number at the seed mark, else after the word.
 func ParseSeeds(text string) *int {
-	m := reSeeds.FindStringSubmatch(text)
+	m := reSeedMark.FindStringSubmatch(text)
+	if m == nil {
+		m = reSeedWord.FindStringSubmatch(text)
+	}
 	if len(m) < 2 {
 		return nil
 	}
@@ -62,7 +78,10 @@ func ParseSeeds(text string) *int {
 
 // ParseSize extracts human-readable file size from Stremio stream descriptions.
 func ParseSize(text string) string {
-	m := reSize.FindStringSubmatch(text)
+	m := reSizeMark.FindStringSubmatch(text)
+	if m == nil {
+		m = reSize.FindStringSubmatch(text)
+	}
 	if len(m) < 2 {
 		return ""
 	}
