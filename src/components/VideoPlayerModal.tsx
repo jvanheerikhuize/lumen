@@ -6,6 +6,7 @@ import {
   Captions, AlertCircle, Check, SkipForward, SkipBack, Layers, PictureInPicture2, Settings, Cast,
 } from 'lucide-react';
 import Hls from 'hls.js';
+import { pastGap } from '@/lib/bufferGap';
 import { giveUpReason, GIVE_UP_TEXT, isStillPicture, NO_PICTURE_MS } from '@/lib/failover';
 import { PlayJournal, type SourceOutcome } from '@/lib/playJournal';
 import { formatTime } from '@/lib/formatTime';
@@ -95,6 +96,8 @@ const START_BUFFER_SECONDS = 15;
 const MAX_BUFFER_SECONDS = 60;
 // Mid-playback: switch source if a stall on a too-slow swarm lasts this long.
 const MAX_STALL_MS = 45_000;
+/** A live channel without a picture for this long is not on air for this viewer. */
+const LIVE_START_MS = 30_000;
 
 // Torrents are released shortly after the player leaves them; the delay absorbs React
 // StrictMode's dev-only unmount/remount so we don't kill a swarm we're about to reuse.
@@ -496,6 +499,13 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
       if (isLive) {
         enough = video.readyState >= 3;
+        const start = enough ? null : pastGap(video.buffered, video.currentTime);
+        if (start !== null) video.currentTime = start;
+        if (video.readyState < 2 && Date.now() - bufferingSince.current > LIVE_START_MS) {
+          clearInterval(id);
+          offline('This channel shows no picture right now.');
+          return;
+        }
       } else if (magnet) {
         const st = prepareRef.current;
         const bytesPerSec = st?.fileSize && dur > 0 ? st.fileSize / dur : 0;
