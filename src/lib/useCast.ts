@@ -3,6 +3,8 @@ import {
   castEnabled, castEventsUrl, castOutcome, CastAction, CastRequest, CastView, controlCast, fetchCast,
   fetchTelevisions, isCastOver, startCast, Television,
 } from './cast';
+import { CastMeter } from './castMeter';
+import { sendJournal } from './playJournal';
 
 const REFRESH_MS = 15_000;
 
@@ -27,6 +29,8 @@ export function useCast(onUpdate: (view: CastView) => void): CastControl {
   const over = useRef(new Set<string>());
   const stoppedHere = useRef<string | null>(null);
   const replacing = useRef(false);
+  /** Measures the cast that this browser started; another browser's cast is measured there. */
+  const meter = useRef<CastMeter | null>(null);
   const onUpdateRef = useRef(onUpdate);
   useEffect(() => {
     onUpdateRef.current = onUpdate;
@@ -39,6 +43,7 @@ export function useCast(onUpdate: (view: CastView) => void): CastControl {
   const accept = useCallback((next: CastView) => {
     if (over.current.has(next.id)) return;
     onUpdateRef.current(next);
+    meter.current?.see(next);
     if (!isCastOver(next)) {
       setView(next);
       return;
@@ -93,6 +98,12 @@ export function useCast(onUpdate: (view: CastView) => void): CastControl {
   }, [castId, accept]);
 
   useEffect(() => {
+    const leave = () => meter.current?.end();
+    window.addEventListener('pagehide', leave);
+    return () => window.removeEventListener('pagehide', leave);
+  }, []);
+
+  useEffect(() => {
     if (!message) return;
     const t = setTimeout(() => setMessage(null), 10_000);
     return () => clearTimeout(t);
@@ -103,6 +114,9 @@ export function useCast(onUpdate: (view: CastView) => void): CastControl {
     replacing.current = true; // a cast of ours that runs now ends because of this one
     try {
       const started = await startCast(req);
+      meter.current?.end();
+      meter.current = new CastMeter(started.id, sendJournal);
+      meter.current.see(started);
       setView(started);
       setCastId(started.id);
       return started;
@@ -115,6 +129,7 @@ export function useCast(onUpdate: (view: CastView) => void): CastControl {
   const control = useCallback(
     (action: CastAction, value?: number) => {
       if (!castId) return;
+      if (action === 'seek' || action === 'play') meter.current?.excuse();
       if (action === 'stop') stoppedHere.current = castId;
       controlCast(castId, action, value).then(accept, (err: Error) => {
         if (!over.current.has(castId)) setMessage(err.message);

@@ -36,6 +36,8 @@ var schema = map[string]map[string]string{
 	"play": {"play": "id", "kind": "w", "sources": "n", "tried": "n", "outcome": "w", "first_frame_ms": "n", "waited_s": "n", "watched_s": "n"},
 	// A cast as the browser started it.
 	"cast": {"ok": "b", "ms": "n", "live": "b"},
+	// How much of it the television played, and how long it stood still.
+	"cast_end": {"live": "b", "played_s": "n", "halt_ms": "n", "halts": "n"},
 	// A link for the television: minted or refused, and how it ended.
 	"cast_link":     {"ok": "b", "ms": "n", "live": "b", "form": "w"},
 	"cast_link_end": {"form": "w", "live": "b", "seconds": "n", "requests": "n"},
