@@ -51,6 +51,7 @@ export async function openWorld(bin) {
       return json(swarm(n));
     }
     if (path === '/lumen/api/stream/release') return json({});
+    if (path === '/lumen/api/playback/probe' && state.cover === /btih:(\d)/.exec(url.searchParams.get('magnet'))[1]) return json({ duration: 0, video: 'mjpeg', directPlayable: false, reencodesVideo: true, audioStreams: [], subtitleStreams: [] });
     if (path === '/lumen/api/playback/probe') return json({ duration: 60, directPlayable: true, audioStreams: [], subtitleStreams: [] });
     if (path === '/lumen/api/stream') {
       const size = statSync(video).size;

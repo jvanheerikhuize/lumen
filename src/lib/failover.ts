@@ -29,6 +29,14 @@ export function giveUpReason(s: PrepareState, elapsedMs: number): GiveUp | null 
   return elapsedMs > (alive ? MAX_PATIENT_MS : MAX_PREPARE_MS) ? 'slow' : null;
 }
 
+/** A ready source that shows nothing for this long is not going to. Converting a heavy file starts well within it. */
+export const NO_PICTURE_MS = 60_000;
+
+/** The probed file is a still picture, such as the cover inside a torrent, and not a film. */
+export function isStillPicture(info: { video?: string | null; duration?: number } | null | undefined): boolean {
+  return Boolean(info && !info.duration && /^(mjpeg|png|webp|gif|bmp|tiff)$/i.test(info.video || ''));
+}
+
 export const GIVE_UP_TEXT: Record<GiveUp, string> = {
   error: 'Couldn’t connect to this source.',
   no_peers: 'No peers for this source.',
