@@ -239,7 +239,24 @@ export default function Home() {
           ...SAMPLE_MEDIA_CATALOG,
         ];
         const found = allItems.find((m) => String(m.imdbId || m.id) === mediaParam || String(m.id) === mediaParam);
-        if (found && (!kids || isKidsSafeMedia(found))) setSelectedMedia(found);
+        const show = (m: MediaItem) => {
+          if (!kids || isKidsSafeMedia(m)) setSelectedMedia(m);
+        };
+        if (found) show(found);
+        else {
+          // Opened through search or a catalogue, so it is not in the rows of the home page.
+          const type = params.get('type') === 'tv' ? 'tv' : 'movie';
+          fetch(`api/media/${encodeURIComponent(mediaParam)}?type=${type}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+              const current = new URLSearchParams(window.location.search).get('media');
+              if (!data?.title || current !== mediaParam) return;
+              const item = { ...data };
+              delete item.streams;
+              show(item as MediaItem);
+            })
+            .catch(() => {});
+        }
       }
     },
     [isKidsMode]
@@ -256,7 +273,10 @@ export default function Home() {
     const params = new URLSearchParams();
     if (tab !== 'home') params.set('tab', tab);
     if (genre && (tab === 'movies' || tab === 'tv' || tab === 'anime')) params.set('genre', genre);
-    if (media) params.set('media', String(media.imdbId || media.id));
+    if (media) {
+      params.set('media', String(media.imdbId || media.id));
+      if (media.mediaType === 'tv') params.set('type', 'tv'); // the same number can name a film elsewhere
+    }
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     if (nextUrl !== `${window.location.pathname}${window.location.search}`) {

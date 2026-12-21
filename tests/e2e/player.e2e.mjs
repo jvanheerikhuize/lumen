@@ -108,4 +108,9 @@ test('REQ-0017: someone else taking the television is said, and without a televi
   assert.equal(await page.has('Play on the TV'), false);
 });
 
+test('REQ-0001: a link to a title outside the home rows opens it', async () => {
+  await page.goto(`${world.url}?media=tt0000002&type=tv`);
+  await page.until('the title', `[...document.querySelectorAll('h1,h2')].some(h=>h.textContent==='Searched Series')`);
+});
+
 test('no error reached the page', () => assert.deepEqual(page.errors, []));

@@ -44,6 +44,7 @@ export async function openWorld(bin) {
     for await (const c of req) body += c;
     if (path === '/lumen/api/media/trending') return json({ featured: film, trending: [film], rows: [{ key: 'trending', title: 'Trending now', items: [film] }] });
     if (path === `/lumen/api/media/${film.id}`) return json({ ...film, streams: sources });
+    if (path === '/lumen/api/media/tt0000002') return json({ ...film, id: 'tt0000002', imdbId: 'tt0000002', title: url.searchParams.get('type') === 'tv' ? 'Searched Series' : 'Another Film', mediaType: url.searchParams.get('type'), streams: [] });
     if (path === '/lumen/api/subtitles') return json({ subtitles: [] });
     if (path === '/lumen/api/stream/prepare') {
       const n = /btih:(\d)/.exec(url.searchParams.get('magnet'))[1];
