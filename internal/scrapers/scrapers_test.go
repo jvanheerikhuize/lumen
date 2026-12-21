@@ -131,3 +131,26 @@ func TestREQ0012_ProwlarrAndJackettSearchAndHealthCheck(t *testing.T) {
 		t.Fatalf("unexpected jackett sources: %+v", jSources)
 	}
 }
+
+func TestParseDescriptionsSeenLive(t *testing.T) { // FCT-0019, descriptions of 2026-12-21
+	for _, c := range []struct {
+		text, quality, size, codec string
+		seeds                      int
+	}{
+		{"Torrentio\n1080p\n1927 - Metropolis\nMetropolis 1927 - 2010 - 1080p DEU SUBS ENG.mkv\n👤 0 💾 8.55 GB ⚙️ Wolfmax4k", "1080p", "8.55 GB", "", 0},
+		{"Torrentio\nDVDRip\nLa noche de los muertos vivientes 1968 [Spanish DVDrip]\n👤 1 💾 696.08 MB ⚙️ Wolfmax4k", "Auto", "696.08 MB", "", 1},
+		{"Torrentio\n1080p\nHeroes 1080p x264\n👤 7 💾 2 GB ⚙️ 1337x", "1080p", "2 GB", "x264", 7},
+		{"Torrentio\n4k\nFilm.1940.2160p.UHD.HDR10+.HEVC\n👤 13 💾 50.5 GB", "4K", "50.5 GB", "HEVC/x265 • HDR", 13},
+		{"Film UHD BluRay 1080p x265\n👤 5 💾 9 GB", "1080p", "9 GB", "HEVC/x265", 5},
+		{"Film 2019 HDRip x264 700MB pack\n👤 5 💾 1.4 GB", "720p", "1.4 GB", "x264", 5},
+		{"Film 720p Seeders: 42 Size 1.1 GB", "720p", "1.1 GB", "", 42},
+	} {
+		got := ParseSeeds(c.text)
+		if got == nil || *got != c.seeds || ParseQuality(c.text) != c.quality || ParseSize(c.text) != c.size || ParseCodec(c.text) != c.codec {
+			t.Errorf("%q: seeds %v, %s, %s, %q", c.text, got, ParseQuality(c.text), ParseSize(c.text), ParseCodec(c.text))
+		}
+	}
+	if n := ParseSeeds("Metropolis 1927 1080p"); n != nil {
+		t.Errorf("a year is not a seed count: %d", *n)
+	}
+}
