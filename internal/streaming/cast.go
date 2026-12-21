@@ -25,7 +25,7 @@ type CastPlan struct {
 	CopyAudio bool
 	Video     *MediaStreamInfo
 	Audio     *MediaStreamInfo
-	Live      bool
+	Live      bool // a playlist of broadcast segments
 }
 
 // Form names the plan for the viewer.
@@ -94,7 +94,7 @@ func PlanLive(info MediaInfo) (CastPlan, bool) {
 			break
 		}
 	}
-	return CastPlan{Video: best, Audio: audio, CopyVideo: castableVideo(*best), CopyAudio: castableAudio(audio), Live: true}, true
+	return CastPlan{Video: best, Audio: audio, CopyVideo: castableVideo(*best), CopyAudio: castableAudio(audio), Live: strings.Contains(info.Container, "hls")}, true
 }
 
 // ProbeLive inspects a live channel; the answer is not kept, a channel can change its form.
@@ -115,6 +115,11 @@ func BuildCastArgs(input string, start float64, plan CastPlan, hwAccel, vaapiDev
 	}
 	if start > 0 {
 		args = append(args, "-ss", fmt.Sprintf("%.2f", start))
+	}
+	if plan.Live {
+		// The television starts with what it is handed at once, so begin a few segments back: stations use segments
+		// of two to five seconds, and with the usual three the first hiccup stops the picture.
+		args = append(args, "-live_start_index", "-5")
 	}
 	args = append(args, "-i", input, "-map", fmt.Sprintf("0:%d", plan.Video.Index))
 	if plan.Audio != nil {

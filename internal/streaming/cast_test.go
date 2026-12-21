@@ -205,7 +205,7 @@ func TestREQ0016_LiveSegmentsBecomeOneStream(t *testing.T) { // FCT-0023
 		t.Fatal(err)
 	}
 	plan, ok := PlanLive(info)
-	if !ok || plan.Form() != "repackaged" || !plan.CopyAudio {
+	if !ok || !plan.Live || plan.Form() != "repackaged" || !plan.CopyAudio {
 		t.Fatalf("%+v", plan)
 	}
 	var buf bytes.Buffer
