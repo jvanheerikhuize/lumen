@@ -11,6 +11,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -29,7 +30,9 @@ jobs:
       - run: go build -o bin/lumen ./cmd/lumen
       - name: Browser suite
         run: |
-          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          # The package mirror hangs now and then; a second try gets another one.
+          get() { sudo timeout 120 sh -c 'apt-get update -qq && apt-get install -y -qq ffmpeg'; }
+          command -v ffmpeg || get || get
           npm run test:e2e
       - name: Validate epistemic specification records via Spec-Blueprint
         run: |
