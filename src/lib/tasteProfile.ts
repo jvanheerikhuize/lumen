@@ -1,4 +1,5 @@
 import type { MediaItem } from '../types/index.ts';
+import { sendJournal } from './playJournal.ts';
 
 const STORAGE_KEY = 'screentime_taste_v1';
 const ACTIVE_PROFILE_KEY = 'lumen_active_profile_v1';
@@ -116,7 +117,7 @@ function saveTasteProfile(profile: TasteProfile): TasteProfile {
   return profile;
 }
 
-/** Increment a local discovery counter so multi-launch session behavior can be evaluated without external telemetry. */
+/** Count where a title was opened from, here and in the household's own journal (ASM-0002). */
 export function recordDiscoveryEvent(origin: DiscoveryOrigin, profile = getTasteProfile()): TasteProfile {
   const prev = profile.discoveryMetrics ?? DEFAULT_DISCOVERY_METRICS;
   const fieldMap: Record<DiscoveryOrigin, keyof Omit<DiscoveryMetrics, 'updatedAt'>> = {
@@ -128,6 +129,7 @@ export function recordDiscoveryEvent(origin: DiscoveryOrigin, profile = getTaste
     reroll: 'rerolls',
   };
   const key = fieldMap[origin];
+  sendJournal({ event: 'discover', origin });
   const nextMetrics: DiscoveryMetrics = {
     ...prev,
     [key]: prev[key] + 1,

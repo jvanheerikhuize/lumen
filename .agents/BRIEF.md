@@ -11,7 +11,7 @@ lumen/
 ├── src/                    React SPA: app/, components/, lib/, types/, main.tsx
 ├── src/vendor/design-system  ASDLC design-system atoms vendored at a pinned commit
 ├── web/embed.go            embeds the built SPA from web/dist/
-├── tests/                  Node tests for the SPA logic (*.test.ts)
+├── tests/                  Node tests for the SPA logic (*.test.ts); e2e/ browser suite (npm run test:e2e)
 ├── .specs/records/         spec records: the source of truth
 ├── TECH_STACK.md           stack, design-system binding, deploy
 ├── deploy/                 CasaOS and Unraid templates
@@ -20,6 +20,8 @@ lumen/
 
 ## Check
 `([ -d node_modules ] || npm ci --silent) && npm test && npm run lint && python3 ~/Repos/asdlc-meta-specs/tools/spec.py --root . check --strict && go test ./...`
+
+`.agents/observe` prints how the live server does and which claims real use contradicts: look there first.
 
 ## Do not edit
 1. `web/dist/`: built by `npm run build`; only `.gitkeep` is committed.

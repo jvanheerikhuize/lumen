@@ -8,7 +8,7 @@ because: [FCT-0016, FCT-0009]
 ## Statement
 1. **Start**: The player MUST offer a cast control that lists the available televisions and starts the current title or channel there, with its name and picture, from the viewer's current position. Playback in the browser then stops.
 2. **Remote**: While a Lumen cast runs, every signed-in viewer at home MUST see a control bar with title, state and position, and MUST be able to pause, resume, seek, change volume and stop, also in a browser that did not start the cast.
-3. **Outcome**: When a cast fails, is taken over or ends, the viewer MUST be told why.
+3. **Outcome**: When a cast fails, is taken over or ends, the viewer MUST be told why. The viewer's own stop, or their own next cast from the same browser, is not an ending to report.
 4. **Progress**: The browser that started the cast MUST keep saving watch progress from the television's position.
 5. **Hidden when useless**: When the cast service is down, casting is not allowed for the viewer, or no television is known, the control MUST be hidden and everything else MUST keep working.
 

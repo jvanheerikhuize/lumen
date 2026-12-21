@@ -2,11 +2,12 @@
 id: REQ-0005
 title: Automatic source failover, multi-layer timeline buffer visualization, and keyboard playback controls
 status: active
-because: [FCT-0005, FCT-0011]
+because: [FCT-0005, FCT-0011, FCT-0018]
 ---
 
 ## Statement
-The player MUST automatically fail over to the next highest-ranked stream candidate when a source fails to initialize, returns a fatal playback error, or stalls for `25 seconds` before the first frame is rendered, MUST render a multi-layer timeline scrubber with seek-readiness feedback, and MUST support full keyboard navigation:
+The player MUST automatically fail over to the next highest-ranked stream candidate when a source fails to initialize, returns a fatal playback error, or is not getting ready (rule below), MUST render a multi-layer timeline scrubber with seek-readiness feedback, and MUST support full keyboard navigation:
+- **Giving up on a source**: without peers after `25` seconds; when its start would take more than `90` seconds longer, judged after `30` seconds; or after `90` seconds without a healthy download. A source whose start is complete or nearly so and that still receives data MUST get up to `180` seconds.
 - **Multi-layer timeline scrubber**: Render four distinct visual layers on the playback timeline—unloaded track, subtle sky-tinted verified on-disk swarm piece ranges (`downloadedRanges`, transitioning to an emerald tint with a `100% Downloaded` badge when `complete` is true), brighter white in-memory decoded browser buffer ranges (`HTMLMediaElement.buffered`), and rose-to-orange played progress with an interactive playhead thumb.
 - **Hover seek-readiness preview & legend**: Hovering the timeline displays the target timestamp alongside its seek readiness (`Instant seek · Buffered in memory`, `Fast seek · Downloaded on disk`, or `Will buffer from peers`), and clicking the stream status pill opens a legend explaining each timeline layer and live swarm telemetry.
 - **Keyboard shortcuts**:
@@ -16,9 +17,13 @@ The player MUST automatically fail over to the next highest-ranked stream candid
   - `F` toggles fullscreen, `P` toggles Picture-in-Picture, `M` toggles mute, `C` toggles subtitles, `G` / `H` shifts subtitle timing by `-0.5s` / `+0.5s`, and `Esc` closes open menus or exits the player.
 
 ## Acceptance
-- Given a movie with 3 ranked stream sources where Source #1 stalls with 0 bytes or fails during initial buffering
+- Given a movie with 3 ranked stream sources where Source #1 has no peers or fails during initial buffering
 - When 25 seconds elapse without playback readiness or an error occurs
 - Then the player automatically releases Source #1 and switches to Source #2 without user intervention
+
+- Given a source whose start is complete and that downloads at 13 MB/s
+- When 90 seconds have passed
+- Then the player stays with it
 
 - Given an active peer-to-peer playback session with partially or fully downloaded piece ranges
 - When the viewer inspects or hovers the playback timeline scrubber

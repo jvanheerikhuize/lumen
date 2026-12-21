@@ -26,6 +26,7 @@ export function useCast(onUpdate: (view: CastView) => void): CastControl {
   const [message, setMessage] = useState<string | null>(null);
   const over = useRef(new Set<string>());
   const stoppedHere = useRef<string | null>(null);
+  const replacing = useRef(false);
   const onUpdateRef = useRef(onUpdate);
   useEffect(() => {
     onUpdateRef.current = onUpdate;
@@ -43,7 +44,7 @@ export function useCast(onUpdate: (view: CastView) => void): CastControl {
       return;
     }
     over.current.add(next.id);
-    setMessage(castOutcome(next, stoppedHere.current === next.id));
+    setMessage(castOutcome(next, stoppedHere.current === next.id, replacing.current));
     setView((current) => (current?.id === next.id ? null : current));
     setCastId((current) => (current === next.id ? null : current));
   }, []);
@@ -99,10 +100,16 @@ export function useCast(onUpdate: (view: CastView) => void): CastControl {
 
   const start = useCallback(async (req: CastRequest) => {
     setMessage(null);
-    const started = await startCast(req);
-    setView(started);
-    setCastId(started.id);
-    return started;
+    replacing.current = true; // a cast of ours that runs now ends because of this one
+    try {
+      const started = await startCast(req);
+      setView(started);
+      setCastId(started.id);
+      return started;
+    } finally {
+      // The end of the old cast may reach us a moment after the new one has started.
+      setTimeout(() => (replacing.current = false), 5000);
+    }
   }, []);
 
   const control = useCallback(
