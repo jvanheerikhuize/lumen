@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Empirical Corpus Updates (`FCT-0012`, `FCT-0013`):** Invalidated `ASM-0003` (`94%`) based on a 14-film subtitle end-credits timing study (`81m–181m`), promoted `FCT-0012` (`>= 97%`), promoted `REQ-0008` to `active` (`SPC-0003` `67% ready`), and added `FCT-0013` verifying algorithmic 12-launch hero non-repetition and genre convergence across 6,000 live-catalog simulations.
 
 ### Fixed
+- **Kids search found nothing (`REQ-0014`):** The provider's search leaves out genres, so the kids filter dropped every result. Lumen now looks the genres up first. The server also refuses a kids account the sources of a title that the kids filter blocks.
 - **Half-loaded sources dropped at a dip (`REQ-0005`):** The player judged a source on the speed of one moment. It now takes the mean of the last 20 seconds.
 - **Live channels on the television (`FCT-0023`):** The television halted between the segments of a broadcast. It now gets one continuous stream, without conversion.
 - **Links to any title:** Reloading or sharing the page of a title found through search opens that title again instead of the home page.

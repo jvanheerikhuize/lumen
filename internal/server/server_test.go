@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -173,5 +174,23 @@ func TestIsKidsSafeMedia(t *testing.T) {
 	}
 	if IsKidsSafeMedia(adultAnimatedComedy) {
 		t.Fatalf("expected adult animated comedy without Family/Kids to be blocked")
+	}
+}
+
+func TestKidsSearchKnowsTheGenres(t *testing.T) { // REQ-0014
+	genres := map[string][]string{"tt0114709": {"Animation", "Comedy", "Family"}, "tt0063350": {"Horror", "Thriller"}}
+	lookup := func(_ context.Context, id, _ string) *types.MediaItem {
+		if g, ok := genres[id]; ok {
+			return &types.MediaItem{Genres: g}
+		}
+		return nil
+	}
+	found := []types.MediaItem{{ImdbID: "tt0063350", Title: "Night of the Living Dead"}, {ImdbID: "tt0114709", Title: "Toy Story"}, {ImdbID: "tt1", Title: "Unknown"}}
+	got := FilterKidsSafeMedia(withGenres(context.Background(), found, lookup))
+	if len(got) != 1 || got[0].Title != "Toy Story" {
+		t.Fatalf("%+v", got)
+	}
+	if len(found[1].Genres) != 0 {
+		t.Fatal("the caller's list must stay as it was")
 	}
 }

@@ -1,9 +1,11 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/jvanheerikhuize/lumen/internal/types"
 )
@@ -87,6 +89,29 @@ func IsKidsSafeMedia(item types.MediaItem) bool {
 		}
 	}
 	return hasPrimary || (hasAnimeAllowed && !hasMatureTone)
+}
+
+// kidsLookups bounds how many search results are looked up for one search.
+const kidsLookups = 20
+
+// withGenres looks up the genres that the provider's search leaves out; without them nothing passes the kids filter.
+func withGenres(ctx context.Context, items []types.MediaItem, lookup func(ctx context.Context, imdbID, mediaType string) *types.MediaItem) []types.MediaItem {
+	out := slices.Clone(items)
+	var wg sync.WaitGroup
+	looked := 0
+	for i := range out {
+		if len(out[i].Genres) > 0 || out[i].ImdbID == "" || looked == kidsLookups {
+			continue
+		}
+		looked++
+		wg.Go(func() {
+			if full := lookup(ctx, out[i].ImdbID, out[i].MediaType); full != nil {
+				out[i].Genres = full.Genres
+			}
+		})
+	}
+	wg.Wait()
+	return out
 }
 
 // FilterKidsSafeMedia filters items to age-appropriate Kids titles.
