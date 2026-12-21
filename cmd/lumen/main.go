@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -21,6 +22,8 @@ func main() {
 	if port == "" {
 		port = "3000"
 	}
+	// Behind the sign-in gateway only the gateway may reach Lumen: it vouches for who the viewer is (REQ-0014).
+	addr := net.JoinHostPort(os.Getenv("HOST"), port)
 	dataDir := os.Getenv("LUMEN_DATA_DIR")
 	if dataDir == "" {
 		dataDir = "./data"
@@ -49,7 +52,7 @@ func main() {
 	}
 
 	httpServer := &http.Server{
-		Addr:              ":" + port,
+		Addr:              addr,
 		Handler:           srv,
 		ReadHeaderTimeout: 15 * time.Second,
 	}
@@ -58,7 +61,7 @@ func main() {
 	defer stop()
 
 	go func() {
-		log.Printf("lumen: listening on http://0.0.0.0:%s (dataDir=%s)", port, dataDir)
+		log.Printf("lumen: listening on %s (dataDir=%s)", addr, dataDir)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("lumen: http server error: %v", err)
 		}
