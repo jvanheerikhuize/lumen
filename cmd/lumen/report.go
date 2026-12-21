@@ -13,9 +13,10 @@ import (
 func report(args []string, dataDir string) int {
 	flags := flag.NewFlagSet("lumen report", flag.ContinueOnError)
 	days := flags.Int("days", 30, "how many days to look back")
+	tests := flags.Bool("tests", false, "report on test traffic instead of real use")
 	asJSON := flags.Bool("json", false, "print JSON")
 	if args[0] != "report" {
-		fmt.Fprintln(os.Stderr, "usage: lumen [report [--days N] [--json]]")
+		fmt.Fprintln(os.Stderr, "usage: lumen [report [--days N] [--tests] [--json]]")
 		return 2
 	}
 	if flags.Parse(args[1:]) != nil {
@@ -26,7 +27,7 @@ func report(args []string, dataDir string) int {
 		fmt.Fprintln(os.Stderr, "lumen:", err)
 		return 1
 	}
-	r := journal.Summarize(events, *days)
+	r := journal.Summarize(journal.Tests(events, *tests), *days)
 	if *asJSON {
 		_ = json.NewEncoder(os.Stdout).Encode(r)
 	} else {

@@ -54,6 +54,11 @@ func share(record, text string, good, n, need int, target float64) Claim {
 	return c
 }
 
+// Tests picks the events that tests made, or without them the household's own.
+func Tests(events []Event, only bool) []Event {
+	return slices.DeleteFunc(slices.Clone(events), func(e Event) bool { return e.flag("test") != only })
+}
+
 // Summarize turns events into a report.
 func Summarize(events []Event, days int) Report {
 	r := Report{Days: days, Plays: map[string]int{}, Sources: map[string]int{}, Casts: map[string]int{}, CastForms: map[string]int{}, Discover: map[string]int{}}

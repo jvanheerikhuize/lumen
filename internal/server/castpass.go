@@ -44,6 +44,7 @@ type castPass struct {
 	duration  float64
 	channel   string // a live channel's playlist address
 	since     time.Time
+	test      bool
 	requests  atomic.Int64
 	handedOut atomic.Bool
 }
@@ -149,6 +150,7 @@ type castPassRequest struct {
 	URL         string `json:"url"`
 	Live        bool   `json:"live"`
 	AudioStream *int   `json:"audioStream"`
+	Test        bool   `json:"test"` // journaled apart from real use
 }
 
 type castPassReply struct {
@@ -179,7 +181,7 @@ func (s *Server) handleCastPassMint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	form, start := "", time.Now()
-	defer func() { s.castAsked(start, req.Live, form) }()
+	defer func() { s.castAsked(start, &req, form) }()
 	if req.Live {
 		form = s.mintLive(w, r, req)
 		return
@@ -221,7 +223,7 @@ func (s *Server) handleCastPassMint(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	plan.Direct = plan.Direct && req.Magnet != "" // other sources always pass through the converter, copied when possible
-	p := &castPass{input: input, plan: plan, duration: info.Duration, file: "stream.mp4"}
+	p := &castPass{test: req.Test, input: input, plan: plan, duration: info.Duration, file: "stream.mp4"}
 	if plan.Direct {
 		p.magnet, p.fileIndex, p.file = req.Magnet, req.FileIndex, "video.mp4"
 	}
@@ -249,7 +251,7 @@ func (s *Server) mintLive(w http.ResponseWriter, r *http.Request, req castPassRe
 		castError(w, http.StatusNotFound, "This channel is not in the directory.")
 		return ""
 	}
-	p := &castPass{channel: ch.StreamURL}
+	p := &castPass{test: req.Test, channel: ch.StreamURL}
 	if !c.add(p, castOpenEnded, func() {}) {
 		castError(w, http.StatusTooManyRequests, "Too many casts are open.")
 		return ""

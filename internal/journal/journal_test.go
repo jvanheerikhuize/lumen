@@ -101,3 +101,19 @@ func TestDiscoveryWaitsForThirtyLaunches(t *testing.T) { // ASM-0002
 		t.Fatalf("%+v", c)
 	}
 }
+
+func TestTestsStayOutOfRealUse(t *testing.T) { // REQ-0018
+	j := Open(t.TempDir())
+	for _, ev := range []Event{{"outcome": "played", "kind": "movie", "test": true}, {"outcome": "failed", "kind": "movie"}} {
+		if err := j.Add("play", ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	evs, _ := j.Read(1)
+	if r := Summarize(Tests(evs, false), 1); r.Plays["played"] != 0 || r.Plays["failed"] != 1 {
+		t.Fatalf("%v", r.Plays)
+	}
+	if r := Summarize(Tests(evs, true), 1); r.Plays["played"] != 1 || r.Plays["failed"] != 0 {
+		t.Fatalf("%v", r.Plays)
+	}
+}

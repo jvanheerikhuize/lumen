@@ -1,3 +1,5 @@
+import { isTestBrowser } from './playJournal.ts';
+
 /**
  * Casting to the television through the household cast service (REQ-0017). The service lives next to Lumen on the
  * same origin; every address is relative to the page, so it works behind Lumen's path prefix (REQ-0013).
@@ -127,7 +129,7 @@ export const controlCast = (id: string, action: CastAction, value = 0) =>
 /** Get a link for the item and start it on the television. Throws with a message for the viewer. */
 export async function startCast(req: CastRequest): Promise<CastView> {
   const { magnet, fileIndex, url, live, audioStream } = req;
-  const pass = await call<CastPass>('api/cast-pass', post({ magnet, fileIndex, url: magnet ? undefined : url, live, audioStream }));
+  const pass = await call<CastPass>('api/cast-pass', post({ magnet, fileIndex, url: magnet ? undefined : url, live, audioStream, test: isTestBrowser() || undefined }));
   try {
     const view = await call<CastView>(`${CAST_API}/casts`, post(startBody(req, pass)));
     if (view.state === 'failed') throw new Error(castOutcome(view, false) || 'Casting failed.');

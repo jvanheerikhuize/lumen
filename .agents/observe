@@ -6,6 +6,8 @@ days=${1:-30}
 [[ $days =~ ^[0-9]+$ ]] || { echo "usage: .agents/observe [days]" >&2; exit 2; }
 here() {
   LUMEN_DATA_DIR=~/apps/lumen/data ~/apps/lumen/bin/lumen report --days "$1"
+  echo; echo "The same for test traffic (says what the software can do, not what the household met)"
+  LUMEN_DATA_DIR=~/apps/lumen/data ~/apps/lumen/bin/lumen report --tests --days "$1"
   echo; echo "Casts that ended, by reason (cast service)"
   jq -r 'select(.app=="lumen" and .event=="ended") | .reason | sub("^stopped by .*"; "stopped by a viewer")' \
     ~/apps/cast/data/trace.jsonl | sort | uniq -c | sort -rn
