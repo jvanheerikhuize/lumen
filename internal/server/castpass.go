@@ -264,22 +264,18 @@ func (s *Server) mintLive(w http.ResponseWriter, r *http.Request, req castPassRe
 		castError(w, http.StatusBadGateway, "This channel is offline, or its format is not one the TV can show.")
 		return ""
 	}
-	reply := castPassReply{ID: p.token, URL: c.link(p, liveFile), ContentType: "application/vnd.apple.mpegurl", Live: true, Form: "original"}
-	if !streaming.LiveRelayable(info) {
-		plan, ok := streaming.PlanLive(info)
-		if !ok {
-			p.end()
-			castError(w, http.StatusUnprocessableEntity, "This channel has no video to show.")
-			return ""
-		}
-		c.mu.Lock()
-		p.input, p.plan, p.file = input, plan, "stream.mp4"
-		c.mu.Unlock()
-		reply.URL, reply.ContentType, reply.Form = c.link(p, p.file), "video/mp4", plan.Form()
+	plan, ok := streaming.PlanLive(info)
+	if !ok {
+		p.end()
+		castError(w, http.StatusUnprocessableEntity, "This channel has no video to show.")
+		return ""
 	}
+	c.mu.Lock()
+	p.input, p.plan, p.file = input, plan, "stream.mp4"
+	c.mu.Unlock()
 	c.dropIfUnused(p)
-	writeJSON(w, http.StatusCreated, reply)
-	return reply.Form
+	writeJSON(w, http.StatusCreated, castPassReply{ID: p.token, URL: c.link(p, p.file), ContentType: "video/mp4", Live: true, Form: plan.Form()})
+	return plan.Form()
 }
 
 func (c *castPasses) link(p *castPass, file string) string {

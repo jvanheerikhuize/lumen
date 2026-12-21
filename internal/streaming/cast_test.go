@@ -53,16 +53,6 @@ func TestREQ0016_PlanCast(t *testing.T) {
 	if _, ok := PlanCast(MediaInfo{}, nil); ok {
 		t.Error("an item without video must be refused")
 	}
-	hevc := h264
-	hevc.Codec = "hevc"
-	mixed := castInfo("hls", h264, aac)
-	if !LiveRelayable(mixed) {
-		t.Error("an h264 channel must be relayed")
-	}
-	mixed.VideoStreams = append(mixed.VideoStreams, hevc)
-	if LiveRelayable(mixed) {
-		t.Error("a channel with an hevc variant must not be relayed")
-	}
 }
 
 func TestREQ0016_LivePlanTakesTheBestVariant(t *testing.T) {
@@ -196,5 +186,41 @@ func TestREQ0015_BrowserConversionsMakeRoomBeforeACast(t *testing.T) {
 	}
 	if got := transcodeVictim([]string{castKeyPrefix + "a", castKeyPrefix + "b"}); got != castKeyPrefix+"a" {
 		t.Fatal(got)
+	}
+}
+
+// Broadcast segments with AAC as a transport stream carries it must come out as one stream with picture and sound.
+func TestREQ0016_LiveSegmentsBecomeOneStream(t *testing.T) { // FCT-0023
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg is not installed")
+	}
+	dir := t.TempDir()
+	in := filepath.Join(dir, "live.m3u8")
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=12", "-f", "lavfi", "-i", "sine=d=12", "-c:v", "libx264",
+		"-pix_fmt", "yuv420p", "-g", "50", "-c:a", "aac", "-ac", "2", "-f", "hls", "-hls_time", "2", "-hls_list_size", "0", in).CombinedOutput(); err != nil {
+		t.Skipf("%v: %s", err, out)
+	}
+	info, err := ProbeMedia(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, ok := PlanLive(info)
+	if !ok || plan.Form() != "repackaged" || !plan.CopyAudio {
+		t.Fatalf("%+v", plan)
+	}
+	var buf bytes.Buffer
+	if err := StreamCast(context.Background(), "live", in, 0, plan, &buf); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "out.mp4")
+	if err := os.WriteFile(out, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ProbeMedia(context.Background(), out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Audio == nil || got.Audio.Codec != "aac" || !castableVideo(*got.Video) || got.Duration < 11.5 {
+		t.Fatalf("%+v", got)
 	}
 }

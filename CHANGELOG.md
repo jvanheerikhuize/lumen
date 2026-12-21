@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Empirical Corpus Updates (`FCT-0012`, `FCT-0013`):** Invalidated `ASM-0003` (`94%`) based on a 14-film subtitle end-credits timing study (`81m–181m`), promoted `FCT-0012` (`>= 97%`), promoted `REQ-0008` to `active` (`SPC-0003` `67% ready`), and added `FCT-0013` verifying algorithmic 12-launch hero non-repetition and genre convergence across 6,000 live-catalog simulations.
 
 ### Fixed
+- **Live channels on the television (`FCT-0023`):** The television halted between the segments of a broadcast. It now gets one continuous stream, without conversion.
 - **Links to any title:** Reloading or sharing the page of a title found through search opens that title again instead of the home page.
 - **Live channels that never started (`FCT-0021`):** The player steps over the short gap between the start of sound and picture, and says so when a channel shows nothing for 30 seconds.
 - **Cover pictures are not films (`FCT-0020`):** When a provider points at a picture inside a torrent, Lumen takes the film next to it, and the player leaves a source that shows no picture for 60 seconds instead of waiting forever.
