@@ -532,6 +532,10 @@ func (s *Server) handleMediaDetails(w http.ResponseWriter, r *http.Request) {
 		_ = streaming.GetTrackers(ctx)
 	}()
 	wgInit.Wait()
+	if details != nil && len(details.Genres) > 0 && !IsKidsSafeMedia(*details) && isKidsModeRequest(r) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "This title is not in the kids catalog."})
+		return
+	}
 
 	var kitsuID *int
 	if details != nil && details.Anime != nil {
@@ -839,7 +843,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if kidsMode {
-		results = FilterKidsSafeMedia(results)
+		results = FilterKidsSafeMedia(withGenres(ctx, results, metadata.GetCinemetaMeta))
 	}
 
 	qLower := strings.ToLower(q)
