@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import Hls from 'hls.js';
 import { pastGap } from '@/lib/bufferGap';
-import { giveUpReason, GIVE_UP_TEXT, isStillPicture, NO_PICTURE_MS } from '@/lib/failover';
+import { giveUpReason, GIVE_UP_TEXT, isStillPicture, NO_PICTURE_MS, SpeedMean } from '@/lib/failover';
 import { PlayJournal, type SourceOutcome } from '@/lib/playJournal';
 import { formatTime } from '@/lib/formatTime';
 import type { CastRequest, Television } from '@/lib/cast';
@@ -346,6 +346,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (!magnet) return;
     let cancelled = false;
     let failures = 0;
+    const meanSpeed = new SpeedMean();
     const poll = async () => {
       try {
         const size = prepareRef.current?.fileSize || 0;
@@ -366,7 +367,8 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           setPhase((p) => (p === 'preparing' ? 'probing' : p));
           return;
         }
-        const why = giveUpReason(data, Date.now() - sourceStartedAt.current);
+        const downloadSpeed = meanSpeed.add(Date.now(), data.downloadSpeed);
+        const why = giveUpReason({ ...data, downloadSpeed }, Date.now() - sourceStartedAt.current);
         if (why) tryNextRef.current(GIVE_UP_TEXT[why], false, why);
       } catch {
         if (!cancelled && ++failures >= 6) setError('The streaming server isn’t responding. Try again in a moment.');
