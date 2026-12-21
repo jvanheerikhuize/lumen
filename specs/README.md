@@ -11,6 +11,7 @@
 | [`SPC-0003`](SPC-0003.md) | `feature` | `draft` | **75%** | SPC-0001 | Taste personalization, fresh discovery, and household progress sync |
 | [`SPC-0004`](SPC-0004.md) | `feature` | `active` | **100%** | SPC-0001 | Free-to-air live television directory and cross-origin HLS relay |
 | [`SPC-0005`](SPC-0005.md) | `feature` | `active` | **100%** | SPC-0001 | Network boundary protection and self-hosted indexer integration |
+| [`SPC-0006`](SPC-0006.md) | `feature` | `active` | **100%** | SPC-0001, SPC-0004 | Cast films, episodes and live channels to the television |
 
 ## Open Assumptions (Provisional Grounds)
 

@@ -2,7 +2,6 @@ package streaming
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -10,6 +9,24 @@ import (
 
 	"github.com/jvanheerikhuize/lumen/internal/netguard"
 )
+
+// LoopbackOrigin is the address on which ffmpeg and ffprobe reach this server.
+func LoopbackOrigin(r *http.Request) string {
+	localPort := os.Getenv("LUMEN_INTERNAL_PORT")
+	if localPort == "" {
+		localPort = os.Getenv("SCREENTIME_INTERNAL_PORT")
+	}
+	if localPort == "" {
+		localPort = os.Getenv("PORT")
+	}
+	if localPort == "" && r.URL.Port() != "" {
+		localPort = r.URL.Port()
+	}
+	if localPort == "" {
+		localPort = "3000"
+	}
+	return "http://127.0.0.1:" + localPort
+}
 
 // ResolvePlaybackInput resolves the media input ffmpeg/ffprobe should read for a playback request:
 //   ?magnet=...&fileIndex=N  -> local loopback range-capable torrent endpoint http://127.0.0.1:<port>/api/stream?...
@@ -20,7 +37,11 @@ func ResolvePlaybackInput(ctx context.Context, r *http.Request) string {
 
 // ResolvePlaybackInputWithLookup is like ResolvePlaybackInput but allows injecting a DNS LookupHostFunc for testing.
 func ResolvePlaybackInputWithLookup(ctx context.Context, r *http.Request, lookup netguard.LookupHostFunc) string {
-	q := r.URL.Query()
+	return ResolvePlaybackQuery(ctx, r, r.URL.Query(), lookup)
+}
+
+// ResolvePlaybackQuery resolves the media input named by q (magnet and fileIndex, or url).
+func ResolvePlaybackQuery(ctx context.Context, r *http.Request, q url.Values, lookup netguard.LookupHostFunc) string {
 	magnet := q.Get("magnet")
 	rawURL := q.Get("url")
 
@@ -33,20 +54,7 @@ func ResolvePlaybackInputWithLookup(ctx context.Context, r *http.Request, lookup
 		if fileIndex != "" {
 			qs += "&fileIndex=" + encodeURIComponent(fileIndex)
 		}
-		localPort := os.Getenv("LUMEN_INTERNAL_PORT")
-		if localPort == "" {
-			localPort = os.Getenv("SCREENTIME_INTERNAL_PORT")
-		}
-		if localPort == "" {
-			localPort = os.Getenv("PORT")
-		}
-		if localPort == "" && r.URL.Port() != "" {
-			localPort = r.URL.Port()
-		}
-		if localPort == "" {
-			localPort = "3000"
-		}
-		return fmt.Sprintf("http://127.0.0.1:%s/api/stream?%s", localPort, qs)
+		return LoopbackOrigin(r) + "/api/stream?" + qs
 	}
 
 	if rawURL != "" {

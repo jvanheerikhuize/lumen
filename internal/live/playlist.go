@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jvanheerikhuize/lumen/internal/netguard"
+	"github.com/jvanheerikhuize/lumen/internal/types"
 )
 
 var (
@@ -114,14 +115,24 @@ func isHostAllowedForProxy(ctx context.Context, hostname string) bool {
 	return ok
 }
 
-func relayPlaylist(text, base string) string {
-	return RewritePlaylist(text, base, func(absURL string) string {
-		if u, err := url.Parse(absURL); err == nil && u.Hostname() != "" {
-			RegisterAllowedHost(u.Hostname())
+func proxyRef(absURL string) string {
+	if u, err := url.Parse(absURL); err == nil && u.Hostname() != "" {
+		RegisterAllowedHost(u.Hostname())
+	}
+	escaped := strings.ReplaceAll(url.QueryEscape(absURL), "+", "%20")
+	return RelayProxyPath + escaped
+}
+
+// FindChannel returns the directory channel that plays streamURL.
+func FindChannel(ctx context.Context, streamURL string) (types.LiveChannel, bool) {
+	for _, list := range [][]types.LiveChannel{GetAllChannels(ctx), LiveChannels} {
+		for _, c := range list {
+			if c.StreamURL == streamURL {
+				return c, true
+			}
 		}
-		escaped := strings.ReplaceAll(url.QueryEscape(absURL), "+", "%20")
-		return RelayProxyPath + escaped
-	})
+	}
+	return types.LiveChannel{}, false
 }
 
 // ServeLiveProxy handles GET /api/live/proxy?url=<url> (and ?u=<url> for backwards compatibility),
@@ -144,13 +155,26 @@ func ServeLiveProxy(w http.ResponseWriter, r *http.Request, lookup netguard.Look
 		return
 	}
 
-	upstream, err := netguard.GuardedFetch(r.Context(), parsed.String(), netguard.FetchOptions{
+	Relay(w, r, parsed.String(), RelayOptions{Ref: proxyRef, Lookup: lookup})
+}
+
+// RelayOptions says how Relay fetches and how it writes the references inside a playlist.
+type RelayOptions struct {
+	Ref          func(absoluteURL string) string
+	Lookup       netguard.LookupHostFunc
+	AllowPrivate bool // tests only
+}
+
+// Relay serves target, a playlist or a segment. The caller has decided that target may be fetched; private
+// addresses are refused here again.
+func Relay(w http.ResponseWriter, r *http.Request, target string, opt RelayOptions) {
+	upstream, err := netguard.GuardedFetch(r.Context(), target, netguard.FetchOptions{
 		Timeout:      15 * time.Second,
-		AllowPrivate: false,
+		AllowPrivate: opt.AllowPrivate,
 		Headers: map[string]string{
 			"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Screentime/1.0",
 		},
-		Lookup: lookup,
+		Lookup: opt.Lookup,
 	})
 	if err != nil {
 		http.Error(w, "Upstream unreachable", http.StatusBadGateway)
@@ -168,7 +192,7 @@ func ServeLiveProxy(w http.ResponseWriter, r *http.Request, lookup netguard.Look
 	}
 
 	cType := upstream.Header.Get("Content-Type")
-	finalURL := parsed.String()
+	finalURL := target
 	if upstream.Request != nil && upstream.Request.URL != nil {
 		finalURL = upstream.Request.URL.String()
 	}
@@ -181,7 +205,7 @@ func ServeLiveProxy(w http.ResponseWriter, r *http.Request, lookup netguard.Look
 			return
 		}
 		if strings.HasPrefix(strings.TrimLeft(text, " \t\r\n\uFEFF"), "#EXTM3U") {
-			rewritten := relayPlaylist(text, finalURL)
+			rewritten := RewritePlaylist(text, finalURL, opt.Ref)
 			w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 			w.Header().Set("Cache-Control", "no-store")
 			w.WriteHeader(http.StatusOK)

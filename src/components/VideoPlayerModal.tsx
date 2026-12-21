@@ -3,9 +3,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   X, Play, Pause, Volume2, VolumeX, Maximize, Minimize, RotateCcw, RotateCw,
-  Captions, AlertCircle, Check, SkipForward, SkipBack, Layers, PictureInPicture2, Settings,
+  Captions, AlertCircle, Check, SkipForward, SkipBack, Layers, PictureInPicture2, Settings, Cast,
 } from 'lucide-react';
 import Hls from 'hls.js';
+import { formatTime } from '@/lib/formatTime';
+import type { CastRequest, Television } from '@/lib/cast';
 import { formatLang, getPreferredSubtitleLang, matchesLanguage, setPreferredSubtitleLang } from '@/lib/subtitleLanguages';
 
 export interface SubtitleQuery {
@@ -21,10 +23,17 @@ export interface PlayableSource {
   url?: string;
   fileIdx?: number;
   label?: string;
+  image?: string;
 }
 
 interface VideoPlayerModalProps {
   title: string;
+  /** Poster shown on the television while casting. */
+  image?: string;
+  /** Televisions to cast to; empty hides the cast control. */
+  televisions?: Television[];
+  /** Moves playback to a television; the player is closed when it succeeds. */
+  onCast?: (request: CastRequest) => Promise<void>;
   sources: PlayableSource[];
   initialSourceIndex?: number;
   initialStartTime?: number;
@@ -71,7 +80,7 @@ interface PrepareStatus {
 
 type Phase = 'preparing' | 'probing' | 'ready';
 type Mode = 'direct' | 'transcode';
-type Menu = 'status' | 'source' | 'subtitles' | 'settings';
+type Menu = 'cast' | 'status' | 'source' | 'subtitles' | 'settings';
 
 const VIDEO_FILE = /\.(mp4|mkv|webm|avi|mov|m4v|wmv|ts)$/i;
 const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
@@ -104,14 +113,6 @@ function cancelRelease(magnet: string) {
   pendingRelease.delete(magnet);
 }
 
-function formatTime(secs: number): string {
-  if (!isFinite(secs) || secs < 0) return '0:00';
-  const h = Math.floor(secs / 3600);
-  const m = Math.floor((secs % 3600) / 60);
-  const s = Math.floor(secs % 60);
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
-}
-
 function formatRate(bytesPerSec: number): string {
   return `${(bytesPerSec / 1024 / 1024).toFixed(1)} MB/s`;
 }
@@ -126,6 +127,9 @@ function bufferedAhead(video: HTMLVideoElement): number {
 
 export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   title,
+  image,
+  televisions = [],
+  onCast,
   sources,
   initialSourceIndex = 0,
   initialStartTime = 0,
@@ -178,6 +182,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [showControls, setShowControls] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [castingTo, setCastingTo] = useState<string | null>(null);
 
   const [externalSubs, setExternalSubs] = useState<SubtitleOption[]>([]);
   const [userSubChoice, setUserSubChoice] = useState<SubtitleOption | 'off' | undefined>(undefined);
@@ -590,6 +595,26 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     setBuffering(true);
   };
 
+  const castTo = (tv: Television) => {
+    if (!onCast || castingTo) return;
+    setOpenMenu(null);
+    setCastingTo(tv.name);
+    onCast({
+      receiver: tv.id,
+      title: displayTitle,
+      image: source?.image ?? image,
+      startAt: isLive ? 0 : filmTime(),
+      live: isLive,
+      magnet,
+      fileIndex,
+      url: source?.url,
+      audioStream: selectedAudioIndex,
+    }).catch((err: Error) => {
+      setCastingTo(null);
+      setNotice(err.message);
+    });
+  };
+
   // --- Controls ---
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
@@ -994,6 +1019,12 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             </button>
           )}
           {sources.length > 1 && <p className="text-[11px] text-zinc-500">Source {sourceIndex + 1} of {sources.length}</p>}
+        </div>
+      )}
+
+      {castingTo && !error && (
+        <div role="status" className="absolute top-20 left-1/2 -translate-x-1/2 z-20 px-4 py-2.5 rounded-xl bg-zinc-900/95 border border-zinc-700 text-xs text-zinc-200 shadow-xl text-center">
+          Starting on {castingTo}…
         </div>
       )}
 
@@ -1488,6 +1519,19 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                 <Settings className="w-5 h-5" />
               </button>
             )}
+            {onCast && televisions.length > 0 && (
+              <button
+                type="button"
+                onClick={() => toggleMenu('cast')}
+                disabled={phase !== 'ready' || castingTo !== null}
+                title="Play on the TV"
+                aria-label="Play on the TV"
+                aria-expanded={openMenu === 'cast'}
+                className={`player-btn disabled:opacity-40 ${castingTo ? 'player-btn-on' : ''}`}
+              >
+                <Cast className="w-5 h-5" />
+              </button>
+            )}
             {pipSupported && (
               <button
                 type="button"
@@ -1508,6 +1552,18 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             >
               {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
             </button>
+
+            {openMenu === 'cast' && (
+              <div className="player-panel bottom-full right-0 mb-2 w-72">
+                <div className="player-panel-title">Play on</div>
+                {televisions.map((tv) => (
+                  <button key={tv.id} type="button" onClick={() => castTo(tv)} className="player-item">
+                    <span className="truncate">{tv.name}</span>
+                    {tv.busy && <span className="truncate text-xs text-zinc-400">Now: {tv.activity || 'in use'}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {openMenu === 'subtitles' && showSubButton && (
               <div className="player-panel bottom-full right-0 mb-2 w-72">

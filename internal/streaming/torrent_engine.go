@@ -266,6 +266,9 @@ type TorrentEngineManager struct {
 	swarms   map[string]*managedSwarm
 	cacheDir string
 	stopCh   chan struct{}
+	// holds counts the cast links that need a swarm; dropAfter marks swarms a player released meanwhile (REQ-0015).
+	holds     map[string]int
+	dropAfter map[string]bool
 }
 
 // NewTorrentEngineManager creates a new TorrentEngineManager using cacheDir (defaults to os.TempDir()/lumen-torrents).
@@ -276,9 +279,11 @@ func NewTorrentEngineManager(cacheDir string) *TorrentEngineManager {
 	_ = os.RemoveAll(cacheDir)
 	_ = os.MkdirAll(cacheDir, 0o755)
 	mgr := &TorrentEngineManager{
-		swarms:   make(map[string]*managedSwarm),
-		cacheDir: cacheDir,
-		stopCh:   make(chan struct{}),
+		swarms:    make(map[string]*managedSwarm),
+		cacheDir:  cacheDir,
+		stopCh:    make(chan struct{}),
+		holds:     make(map[string]int),
+		dropAfter: make(map[string]bool),
 	}
 	go mgr.periodicCleanupLoop()
 	return mgr
@@ -338,7 +343,7 @@ func (m *TorrentEngineManager) EvictIdleSwarms(now time.Time, maxIdle time.Durat
 	defer m.mu.Unlock()
 	var evicted []string
 	for key, sw := range m.swarms {
-		if now.Sub(sw.lastAccessed) > maxIdle {
+		if m.holds[key] == 0 && now.Sub(sw.lastAccessed) > maxIdle {
 			if sw.t != nil {
 				sw.t.Drop()
 			}
@@ -358,7 +363,43 @@ func (m *TorrentEngineManager) EvictIdleSwarms(now time.Time, maxIdle time.Durat
 	return evicted
 }
 
-// Release stops a torrent swarm and cleans up its temporary files.
+// SelectedFile returns the index of the file the swarm of magnetURI serves by default.
+func (m *TorrentEngineManager) SelectedFile(magnetURI string) (int, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sw := m.swarms[ExtractInfoHash(magnetURI)]
+	if sw == nil || !sw.ready || sw.selectedIdx < 0 {
+		return 0, false
+	}
+	return sw.selectedIdx, true
+}
+
+// Hold keeps the swarm of magnetURI alive until the returned func is called, whatever players and the idle
+// cleanup do. When the last hold ends, a swarm its player already released is dropped.
+func (m *TorrentEngineManager) Hold(magnetURI string) func() {
+	key := ExtractInfoHash(magnetURI)
+	if key == "" {
+		return func() {}
+	}
+	m.mu.Lock()
+	m.holds[key]++
+	m.mu.Unlock()
+	return sync.OnceFunc(func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if m.holds[key]--; m.holds[key] > 0 {
+			return
+		}
+		delete(m.holds, key)
+		if m.dropAfter[key] {
+			m.dropLocked(key)
+		} else if sw := m.swarms[key]; sw != nil {
+			sw.lastAccessed = time.Now()
+		}
+	})
+}
+
+// Release stops a torrent swarm and cleans up its temporary files, unless a cast still needs it.
 func (m *TorrentEngineManager) Release(magnetURI string) bool {
 	key := ExtractInfoHash(magnetURI)
 	if key == "" {
@@ -366,6 +407,15 @@ func (m *TorrentEngineManager) Release(magnetURI string) bool {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.holds[key] > 0 {
+		m.dropAfter[key] = true
+		return false
+	}
+	return m.dropLocked(key)
+}
+
+func (m *TorrentEngineManager) dropLocked(key string) bool {
+	delete(m.dropAfter, key)
 	sw, ok := m.swarms[key]
 	if !ok {
 		return false
@@ -536,6 +586,7 @@ func (m *TorrentEngineManager) GetBufferStatus(magnetURI string, fileIndex *int,
 	}
 
 	m.mu.Lock()
+	delete(m.dropAfter, key) // a player is using it again
 	sw, exists := m.swarms[key]
 	if !exists {
 		var err error

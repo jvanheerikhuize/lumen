@@ -23,7 +23,11 @@ type MediaStreamInfo struct {
 	Title     string `json:"title,omitempty"`
 	Channels  int    `json:"channels,omitempty"`
 	Height    int    `json:"height,omitempty"`
+	Width     int    `json:"width,omitempty"`
 	IsDefault bool   `json:"isDefault"`
+	// PixFmt and FPS decide what the television can show (REQ-0016).
+	PixFmt string  `json:"pixFmt,omitempty"`
+	FPS    float64 `json:"fps,omitempty"`
 }
 
 // MediaInfo holds the result of probing a media stream via ffprobe.
@@ -40,6 +44,7 @@ type MediaInfo struct {
 	CopyAudio       bool              `json:"copyAudio"`
 	ReencodesVideo  bool              `json:"reencodesVideo"`
 	Reason          string            `json:"reason"`
+	VideoStreams    []MediaStreamInfo `json:"-"` // every variant of a live channel
 }
 
 // FfprobeStream represents a stream entry in ffprobe JSON output.
@@ -49,6 +54,9 @@ type FfprobeStream struct {
 	CodecName   string `json:"codec_name"`
 	Channels    int    `json:"channels"`
 	Height      int    `json:"height"`
+	Width       int    `json:"width"`
+	PixFmt      string `json:"pix_fmt"`
+	FrameRate   string `json:"avg_frame_rate"`
 	Tags        *struct {
 		Language string `json:"language"`
 		Title    string `json:"title"`
@@ -103,6 +111,23 @@ var (
 	subExtractOrder []string
 )
 
+// parseRate reads a frame rate such as "24000/1001"; 0 when unknown.
+func parseRate(s string) float64 {
+	num, den, ok := strings.Cut(s, "/")
+	n, err := strconv.ParseFloat(num, 64)
+	if err != nil {
+		return 0
+	}
+	if !ok {
+		return n
+	}
+	d, err := strconv.ParseFloat(den, 64)
+	if err != nil || d == 0 {
+		return 0
+	}
+	return n / d
+}
+
 func pickAudio(streams []MediaStreamInfo) *MediaStreamInfo {
 	if len(streams) == 0 {
 		return nil
@@ -148,6 +173,9 @@ func AnalyzeProbeOutput(data FfprobeOutput) MediaInfo {
 			Title:     title,
 			Channels:  s.Channels,
 			Height:    s.Height,
+			Width:     s.Width,
+			PixFmt:    s.PixFmt,
+			FPS:       parseRate(s.FrameRate),
 			IsDefault: isDef,
 		}
 		switch s.CodecType {
@@ -243,6 +271,7 @@ func AnalyzeProbeOutput(data FfprobeOutput) MediaInfo {
 		CopyAudio:       copyAudio,
 		ReencodesVideo:  !directPlayable && !copyVideo,
 		Reason:          reason,
+		VideoStreams:    videos,
 	}
 }
 
@@ -255,6 +284,27 @@ func ProbeMedia(ctx context.Context, input string) (MediaInfo, error) {
 	}
 	probeMu.Unlock()
 
+	info, err := probeMediaUncached(ctx, input)
+	if err != nil {
+		return MediaInfo{}, err
+	}
+
+	probeMu.Lock()
+	if _, exists := probeCache[input]; !exists {
+		if len(probeOrder) >= 200 {
+			oldest := probeOrder[0]
+			probeOrder = probeOrder[1:]
+			delete(probeCache, oldest)
+		}
+		probeOrder = append(probeOrder, input)
+	}
+	probeCache[input] = info
+	probeMu.Unlock()
+
+	return info, nil
+}
+
+func probeMediaUncached(ctx context.Context, input string) (MediaInfo, error) {
 	probeCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 
@@ -282,21 +332,7 @@ func ProbeMedia(ctx context.Context, input string) (MediaInfo, error) {
 	if err := json.Unmarshal(stdout.Bytes(), &parsed); err != nil {
 		return MediaInfo{}, err
 	}
-	info := AnalyzeProbeOutput(parsed)
-
-	probeMu.Lock()
-	if _, exists := probeCache[input]; !exists {
-		if len(probeOrder) >= 200 {
-			oldest := probeOrder[0]
-			probeOrder = probeOrder[1:]
-			delete(probeCache, oldest)
-		}
-		probeOrder = append(probeOrder, input)
-	}
-	probeCache[input] = info
-	probeMu.Unlock()
-
-	return info, nil
+	return AnalyzeProbeOutput(parsed), nil
 }
 
 // ExtractEmbeddedSubtitleSRT extracts an embedded text subtitle stream as raw SRT text.
@@ -451,9 +487,22 @@ const MaxConcurrentTranscodes = 2
 
 var (
 	transcodeMu     sync.Mutex
-	activeTranscode = make(map[string]context.CancelFunc)
+	activeTranscode = make(map[string]*transcodeJob)
 	transcodeOrder  []string
 )
+
+// transcodeVictim picks the run that makes room: the oldest one in a browser, which can ask again. A cast cannot;
+// the television would take its end for the end of the film.
+func transcodeVictim(order []string) string {
+	for _, key := range order {
+		if !strings.HasPrefix(key, castKeyPrefix) {
+			return key
+		}
+	}
+	return order[0]
+}
+
+type transcodeJob struct{ cancel context.CancelFunc }
 
 func removeKeyFromSlice(s []string, key string) []string {
 	for i, k := range s {
@@ -467,35 +516,43 @@ func removeKeyFromSlice(s []string, key string) []string {
 // TranscodeToMP4 streams `input` from `start` seconds as fragmented MP4 into `w`.
 // Enforces MaxConcurrentTranscodes (2) and immediately terminates any previous transcode for the same `input`.
 func TranscodeToMP4(ctx context.Context, input string, start float64, info MediaInfo, audioStreamIndex *int, w io.Writer) error {
+	args := BuildTranscodeArgs(input, start, info, audioStreamIndex, GetConfiguredHwAccel(), os.Getenv("LUMEN_VAAPI_DEVICE"))
+	return runTranscode(ctx, input, args, w)
+}
+
+// runTranscode runs ffmpeg with args into w. A newer run for the same key ends the older one.
+func runTranscode(ctx context.Context, key string, args []string, w io.Writer) error {
 	transcodeCtx, cancel := context.WithCancel(ctx)
 
 	transcodeMu.Lock()
-	if existingCancel, ok := activeTranscode[input]; ok {
-		existingCancel()
-		delete(activeTranscode, input)
-		transcodeOrder = removeKeyFromSlice(transcodeOrder, input)
+	if existing, ok := activeTranscode[key]; ok {
+		existing.cancel()
+		delete(activeTranscode, key)
+		transcodeOrder = removeKeyFromSlice(transcodeOrder, key)
 	}
 	for len(activeTranscode) >= MaxConcurrentTranscodes && len(transcodeOrder) > 0 {
-		oldest := transcodeOrder[0]
-		transcodeOrder = transcodeOrder[1:]
-		if fn, ok := activeTranscode[oldest]; ok {
-			fn()
+		oldest := transcodeVictim(transcodeOrder)
+		transcodeOrder = removeKeyFromSlice(transcodeOrder, oldest)
+		if job, ok := activeTranscode[oldest]; ok {
+			job.cancel()
 			delete(activeTranscode, oldest)
 		}
 	}
-	activeTranscode[input] = cancel
-	transcodeOrder = append(transcodeOrder, input)
+	job := &transcodeJob{cancel: cancel}
+	activeTranscode[key] = job
+	transcodeOrder = append(transcodeOrder, key)
 	transcodeMu.Unlock()
 
 	defer func() {
 		cancel()
 		transcodeMu.Lock()
-		delete(activeTranscode, input)
-		transcodeOrder = removeKeyFromSlice(transcodeOrder, input)
+		if activeTranscode[key] == job { // a newer run for this key keeps its own entry
+			delete(activeTranscode, key)
+			transcodeOrder = removeKeyFromSlice(transcodeOrder, key)
+		}
 		transcodeMu.Unlock()
 	}()
 
-	args := BuildTranscodeArgs(input, start, info, audioStreamIndex, GetConfiguredHwAccel(), os.Getenv("LUMEN_VAAPI_DEVICE"))
 	cmd := exec.CommandContext(transcodeCtx, "ffmpeg", args...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
