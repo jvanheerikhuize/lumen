@@ -36,12 +36,12 @@ func (s *Server) handleJournalReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, journal.Summarize(events, days))
+	writeJSON(w, http.StatusOK, journal.Summarize(journal.Tests(events, r.URL.Query().Has("tests")), days))
 }
 
 // castAsked records whether the television got a link and in which form.
-func (s *Server) castAsked(start time.Time, live bool, form string) {
-	ev := journal.Event{"ok": form != "", "live": live, "ms": float64(time.Since(start).Milliseconds())}
+func (s *Server) castAsked(start time.Time, req *castPassRequest, form string) {
+	ev := journal.Event{"test": req.Test, "ok": form != "", "live": req.Live, "ms": float64(time.Since(start).Milliseconds())}
 	if form != "" {
 		ev["form"] = form
 	}
@@ -49,6 +49,6 @@ func (s *Server) castAsked(start time.Time, live bool, form string) {
 }
 
 func (s *Server) castLinkEnded(p *castPass) {
-	_ = s.journal.Add("cast_link_end", journal.Event{"form": p.form(), "live": p.channel != "",
+	_ = s.journal.Add("cast_link_end", journal.Event{"form": p.form(), "live": p.channel != "", "test": p.test,
 		"seconds": time.Since(p.since).Seconds(), "requests": float64(p.requests.Load())})
 }

@@ -52,6 +52,9 @@ func Clean(name string, in Event) (Event, bool) {
 		return nil, false
 	}
 	out := Event{"event": name}
+	if t, _ := in["test"].(bool); t {
+		out["test"] = true // made by a test, not by the household
+	}
 	for k, kind := range fields {
 		switch v := in[k].(type) {
 		case float64:

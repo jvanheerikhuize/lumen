@@ -19,9 +19,18 @@ export interface JournalEvent {
 export type SourceOutcome =
   | 'played' | 'error' | 'no_peers' | 'slow' | 'cannot_keep_up' | 'unplayable' | 'offline' | 'viewer' | 'closed';
 
+/** A browser that tests Lumen says so once: localStorage.setItem('lumen_journal_test', '1'). */
+export function isTestBrowser(): boolean {
+  try {
+    return localStorage.getItem('lumen_journal_test') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function sendJournal(event: JournalEvent): void {
   try {
-    const body = JSON.stringify(event);
+    const body = JSON.stringify(isTestBrowser() ? { ...event, test: true } : event);
     // A beacon survives the page being closed; its type keeps it a simple request.
     if (navigator.sendBeacon?.('api/journal', new Blob([body], { type: 'application/json' }))) return;
     fetch('api/journal', { method: 'POST', body, headers: { 'Content-Type': 'application/json' }, keepalive: true }).catch(() => {});
