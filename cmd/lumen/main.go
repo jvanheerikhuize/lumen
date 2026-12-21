@@ -45,6 +45,7 @@ func main() {
 	srv, err := server.New(server.Config{
 		SPAFS:       staticFS,
 		StateStore:  store,
+		CastBase:    os.Getenv("LUMEN_CAST_BASE"),
 		TMDBService: metadata.NewTMDBService(os.Getenv("TMDB_API_KEY")),
 	})
 	if err != nil {

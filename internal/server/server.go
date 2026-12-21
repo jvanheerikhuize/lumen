@@ -35,6 +35,8 @@ type Server struct {
 	torrents   *streaming.TorrentEngineManager
 	tmdb       *metadata.TMDBService
 
+	casts *castPasses
+
 	ffmpegOnce sync.Once
 	ffmpegOK   bool
 }
@@ -45,6 +47,9 @@ type Config struct {
 	StateStore     *state.Store
 	TorrentManager *streaming.TorrentEngineManager
 	TMDBService    *metadata.TMDBService
+	// CastBase is Lumen's address on the home LAN as the television reaches it, such as
+	// http://192.168.178.11/lumen. Empty turns casting off (REQ-0015).
+	CastBase string
 }
 
 // New constructs a new Server and registers all API and SPA routes.
@@ -72,6 +77,7 @@ func New(cfg Config) (*Server, error) {
 		stateStore: store,
 		torrents:   tm,
 		tmdb:       tmdb,
+		casts:      newCastPasses(cfg.CastBase, tm),
 	}
 	s.registerRoutes()
 	return s, nil
@@ -106,6 +112,13 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/live", s.handleLive)
 	s.mux.HandleFunc("GET /api/live/proxy", s.handleLiveProxy)
 	s.mux.HandleFunc("POST /api/live/status", s.handleLiveStatus)
+
+	s.mux.HandleFunc("GET /api/cast", s.handleCastConfig)
+	s.mux.HandleFunc("POST /api/cast-pass", s.handleCastPassMint)
+	s.mux.HandleFunc("DELETE /api/cast-pass/{token}", s.handleCastPassDrop)
+	// Open past the sign-in gateway on the home LAN: the token is the permission.
+	s.mux.HandleFunc("/cast-pass/{token}/{rest...}", s.handleCastPass)
+	s.mux.HandleFunc("/cast-pass/", http.NotFound)
 
 	s.mux.HandleFunc("GET /api/state", s.handleGetState)
 	s.mux.HandleFunc("PUT /api/state", s.handlePutState)
