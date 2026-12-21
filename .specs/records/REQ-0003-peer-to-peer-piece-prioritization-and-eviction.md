@@ -2,16 +2,17 @@
 id: REQ-0003
 title: Peer-to-peer head-and-tail piece prioritization, byte-range streaming, and idle swarm eviction
 status: active
-because: [FCT-0004, FCT-0011]
+because: [FCT-0004, FCT-0011, FCT-0022]
 ---
 
 ## Statement
 When streaming from a peer-to-peer swarm, the system MUST:
 1. Augment magnet URIs with a daily-refreshed list of live public tracker announce URLs alongside built-in fallback trackers.
 2. Select the target video file (by explicit `fileIdx`, exact season/episode pattern match `SxxExx` / `1x02` / anime episode number, or largest video file fallback).
-3. Immediately prioritize piece ranges covering the **head** (`2%` of file size, clamped between `16 MB` and `64 MB`) and the **tail** (final `4 MB` of the file) with high priority, deselecting non-essential pieces until initial buffering succeeds.
+3. Immediately prioritize piece ranges covering the **head** (`2%` of file size, clamped between `16 MB` and `64 MB`) and the **tail** (final `4 MB` of the file) with high priority, deselecting all other pieces until initial buffering succeeds, for at most `40` seconds.
 4. Expose real-time buffer and swarm telemetry (`state`, `headBytes`, `headTarget`, `tailReady`, `aheadBytes`, `peers`, `downloadSpeed`, `progress`, `complete`, and normalized `[startRatio, endRatio]` `downloadedRanges` for verified on-disk piece intervals) and serve the selected file over HTTP byte-range (`206 Partial Content`) responses.
-5. Automatically tear down and remove torrent engines and temporary cache files after `20 minutes` of inactivity or explicit session release.
+5. Look for peers fast: give up a connection attempt after at most `6` seconds and keep up to `80` attempts per swarm open.
+6. Automatically tear down and remove torrent engines and temporary cache files after `20 minutes` of inactivity or explicit session release.
 
 ## Acceptance
 - Given a magnet link for a 2 GB media file whose container index resides in the final 4 MB
