@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jvanheerikhuize/lumen/internal/journal"
 	"github.com/jvanheerikhuize/lumen/internal/metadata"
 	"github.com/jvanheerikhuize/lumen/internal/server"
 	"github.com/jvanheerikhuize/lumen/internal/state"
@@ -27,6 +28,10 @@ func main() {
 	dataDir := os.Getenv("LUMEN_DATA_DIR")
 	if dataDir == "" {
 		dataDir = "./data"
+	}
+
+	if len(os.Args) > 1 {
+		os.Exit(report(os.Args[1:], dataDir))
 	}
 
 	staticFS, err := web.DistFS()
@@ -46,6 +51,7 @@ func main() {
 		SPAFS:       staticFS,
 		StateStore:  store,
 		CastBase:    os.Getenv("LUMEN_CAST_BASE"),
+		Journal:     journal.Open(dataDir),
 		TMDBService: metadata.NewTMDBService(os.Getenv("TMDB_API_KEY")),
 	})
 	if err != nil {

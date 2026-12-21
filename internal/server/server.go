@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jvanheerikhuize/lumen/internal/journal"
 	"github.com/jvanheerikhuize/lumen/internal/live"
 	"github.com/jvanheerikhuize/lumen/internal/metadata"
 	"github.com/jvanheerikhuize/lumen/internal/netguard"
@@ -35,7 +36,8 @@ type Server struct {
 	torrents   *streaming.TorrentEngineManager
 	tmdb       *metadata.TMDBService
 
-	casts *castPasses
+	casts   *castPasses
+	journal *journal.Journal
 
 	ffmpegOnce sync.Once
 	ffmpegOK   bool
@@ -50,6 +52,8 @@ type Config struct {
 	// CastBase is Lumen's address on the home LAN as the television reaches it, such as
 	// http://192.168.178.11/lumen. Empty turns casting off (REQ-0015).
 	CastBase string
+	// Journal records how playback went (REQ-0018); nil records nothing.
+	Journal *journal.Journal
 }
 
 // New constructs a new Server and registers all API and SPA routes.
@@ -78,7 +82,9 @@ func New(cfg Config) (*Server, error) {
 		torrents:   tm,
 		tmdb:       tmdb,
 		casts:      newCastPasses(cfg.CastBase, tm),
+		journal:    cfg.Journal,
 	}
+	s.casts.ended = s.castLinkEnded
 	s.registerRoutes()
 	return s, nil
 }
@@ -119,6 +125,9 @@ func (s *Server) registerRoutes() {
 	// Open past the sign-in gateway on the home LAN: the token is the permission.
 	s.mux.HandleFunc("/cast-pass/{token}/{rest...}", s.handleCastPass)
 	s.mux.HandleFunc("/cast-pass/", http.NotFound)
+
+	s.mux.HandleFunc("POST /api/journal", s.handleJournalAdd)
+	s.mux.HandleFunc("GET /api/journal/report", s.handleJournalReport)
 
 	s.mux.HandleFunc("GET /api/state", s.handleGetState)
 	s.mux.HandleFunc("PUT /api/state", s.handlePutState)

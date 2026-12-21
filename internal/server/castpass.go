@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jvanheerikhuize/lumen/internal/live"
@@ -42,6 +43,17 @@ type castPass struct {
 	plan      streaming.CastPlan
 	duration  float64
 	channel   string // a live channel's playlist address
+	since     time.Time
+	requests  atomic.Int64
+	handedOut atomic.Bool
+}
+
+// form names how the item goes to the television.
+func (p *castPass) form() string {
+	if p.file == "" {
+		return "original"
+	}
+	return p.plan.Form()
 }
 
 // castPasses keeps the live passes in memory: a restart of Lumen ends them all.
@@ -58,6 +70,7 @@ type castPasses struct {
 	probeLive    func(ctx context.Context, input string) (streaming.MediaInfo, error)
 	findChannel  func(ctx context.Context, streamURL string) (types.LiveChannel, bool)
 	unusedAfter  time.Duration
+	ended        func(p *castPass) // told when a link stops working
 	allowPrivate bool
 }
 
@@ -81,6 +94,7 @@ func (c *castPasses) add(p *castPass, lifetime time.Duration, onEnd func()) bool
 		return false
 	}
 	p.ctx, p.end = context.WithTimeout(context.Background(), lifetime)
+	p.since = time.Now()
 	c.passes[p.token] = p
 	context.AfterFunc(p.ctx, func() {
 		p.end()
@@ -89,6 +103,9 @@ func (c *castPasses) add(p *castPass, lifetime time.Duration, onEnd func()) bool
 		delete(c.opened, p.token)
 		c.mu.Unlock()
 		onEnd()
+		if c.ended != nil && p.handedOut.Load() {
+			c.ended(p)
+		}
 	})
 	return true
 }
@@ -109,6 +126,8 @@ func (c *castPasses) dropIfUnused(p *castPass) {
 	c.mu.Lock()
 	delete(c.opened, p.token) // our own inspection of a live channel does not count
 	c.mu.Unlock()
+	p.requests.Store(0)
+	p.handedOut.Store(true)
 	time.AfterFunc(c.unusedAfter, func() {
 		c.mu.Lock()
 		used := c.opened[p.token]
@@ -159,8 +178,10 @@ func (s *Server) handleCastPassMint(w http.ResponseWriter, r *http.Request) {
 		castError(w, http.StatusBadRequest, "A JSON body is needed.")
 		return
 	}
+	form, start := "", time.Now()
+	defer func() { s.castAsked(start, req.Live, form) }()
 	if req.Live {
-		s.mintLive(w, r, req)
+		form = s.mintLive(w, r, req)
 		return
 	}
 
@@ -214,22 +235,24 @@ func (s *Server) handleCastPassMint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.dropIfUnused(p)
+	form = plan.Form()
 	writeJSON(w, http.StatusCreated, castPassReply{
 		ID: p.token, URL: c.link(p, p.file), ContentType: "video/mp4", Duration: info.Duration, Restart: !plan.Direct, Form: plan.Form(),
 	})
 }
 
-func (s *Server) mintLive(w http.ResponseWriter, r *http.Request, req castPassRequest) {
+// mintLive answers a link for a channel and returns its form, empty when it was refused.
+func (s *Server) mintLive(w http.ResponseWriter, r *http.Request, req castPassRequest) string {
 	c := s.casts
 	ch, ok := c.findChannel(r.Context(), req.URL)
 	if !ok || (isKidsModeRequest(r) && ch.Category != "Kids") {
 		castError(w, http.StatusNotFound, "This channel is not in the directory.")
-		return
+		return ""
 	}
 	p := &castPass{channel: ch.StreamURL}
 	if !c.add(p, castOpenEnded, func() {}) {
 		castError(w, http.StatusTooManyRequests, "Too many casts are open.")
-		return
+		return ""
 	}
 	// Inspect through the link itself, so every fetch passes the relay's guard against private addresses.
 	input := streaming.LoopbackOrigin(r) + "/cast-pass/" + p.token + "/" + liveFile
@@ -237,7 +260,7 @@ func (s *Server) mintLive(w http.ResponseWriter, r *http.Request, req castPassRe
 	if err != nil {
 		p.end()
 		castError(w, http.StatusBadGateway, "This channel is offline, or its format is not one the TV can show.")
-		return
+		return ""
 	}
 	reply := castPassReply{ID: p.token, URL: c.link(p, liveFile), ContentType: "application/vnd.apple.mpegurl", Live: true, Form: "original"}
 	if !streaming.LiveRelayable(info) {
@@ -245,7 +268,7 @@ func (s *Server) mintLive(w http.ResponseWriter, r *http.Request, req castPassRe
 		if !ok {
 			p.end()
 			castError(w, http.StatusUnprocessableEntity, "This channel has no video to show.")
-			return
+			return ""
 		}
 		c.mu.Lock()
 		p.input, p.plan, p.file = input, plan, "stream.mp4"
@@ -254,6 +277,7 @@ func (s *Server) mintLive(w http.ResponseWriter, r *http.Request, req castPassRe
 	}
 	c.dropIfUnused(p)
 	writeJSON(w, http.StatusCreated, reply)
+	return reply.Form
 }
 
 func (c *castPasses) link(p *castPass, file string) string {
@@ -296,6 +320,8 @@ func (s *Server) handleCastPass(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+
+	p.requests.Add(1)
 
 	// A transfer under way ends with the pass, also when the receiver is paused and reads nothing.
 	ctx, cancel := context.WithCancel(r.Context())
