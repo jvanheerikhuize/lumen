@@ -18,6 +18,18 @@ export const MAX_PATIENT_MS = 180_000;
 /** Below this a swarm counts as standing still. */
 export const ALIVE_BYTES_PER_SEC = 256 * 1024;
 
+const SPEED_WINDOW_MS = 20_000;
+
+/** The mean of the speeds seen in the last 20 seconds: a swarm's speed of one moment says little. */
+export class SpeedMean {
+  private seen: { at: number; speed: number }[] = [];
+
+  add(at: number, speed: number): number {
+    this.seen = [...this.seen.filter((s) => at - s.at < SPEED_WINDOW_MS), { at, speed }];
+    return this.seen.reduce((sum, s) => sum + s.speed, 0) / this.seen.length;
+  }
+}
+
 export function giveUpReason(s: PrepareState, elapsedMs: number): GiveUp | null {
   if (s.state === 'ready') return null;
   if (s.state === 'error') return 'error';
