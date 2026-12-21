@@ -117,3 +117,19 @@ func TestTestsStayOutOfRealUse(t *testing.T) { // REQ-0018
 		t.Fatalf("%v", r.Plays)
 	}
 }
+
+func TestSteadyCastsAreCounted(t *testing.T) { // REQ-0016
+	end := func(played, haltMS float64) Event {
+		return Event{"event": "cast_end", "live": true, "played_s": played, "halt_ms": haltMS, "halts": 1.0}
+	}
+	r := Summarize([]Event{end(600, 5000), end(30, 60000), end(3, 0)}, 0)
+	for _, c := range r.Claims {
+		if c.Record == "REQ-0016" && strings.Contains(c.Text, "keeps playing") {
+			if c.N != 2 || c.Value != 0.5 {
+				t.Fatalf("a cast of a few seconds must not count, one that halts must: %+v", c)
+			}
+			return
+		}
+	}
+	t.Fatal("no claim on steady casts")
+}

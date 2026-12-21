@@ -12,7 +12,7 @@ export interface SourceFacts {
 }
 
 export interface JournalEvent {
-  event: 'source' | 'play' | 'cast' | 'discover';
+  event: 'source' | 'play' | 'cast' | 'cast_end' | 'discover';
   [field: string]: string | number | boolean | undefined;
 }
 

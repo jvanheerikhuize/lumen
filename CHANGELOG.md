@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Playback journal and report (`SPC-0007`):** Lumen records locally how sources, plays and casts went, without title or viewer (`REQ-0018`), and `lumen report` holds the numbers against the claims in the specification (`REQ-0019`).
+- **Steadiness of casts:** The journal records how long the television played and stood still during a cast, and the report tests the limit of 3% (`REQ-0016`).
 - **Browser test suite:** `npm run test:e2e` plays, fails over and casts in a real browser against the real server; it runs in CI.
 - **Cast to the television (`SPC-0006`):** A cast control in the player and a remote bar on every page, through the household cast service. The television fetches one item through a narrow, expiring link (`REQ-0015`) in a form it can show: as it is, repackaged, or converted to H.264 for HEVC, 10-bit, 4K and high frame rate sources (`REQ-0016`). Set `LUMEN_CAST_BASE` to switch it on.
 - **Local Discovery Origin Telemetry (`TasteProfile.discoveryMetrics`, `REQ-0007`):** Privacy-local counters (`launches`, `heroOpens`, `pickedForYouOpens`, `otherOpens`, `searchOpens`, `rerolls`) recorded on launch, Hero, *Picked for You*, Search, and manual shuffle interactions to measure `ASM-0002` across real household sessions.

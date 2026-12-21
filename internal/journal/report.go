@@ -63,7 +63,7 @@ func Tests(events []Event, only bool) []Event {
 func Summarize(events []Event, days int) Report {
 	r := Report{Days: days, Plays: map[string]int{}, Sources: map[string]int{}, Casts: map[string]int{}, CastForms: map[string]int{}, Discover: map[string]int{}}
 	var starts []float64
-	var ready, readyPlayed, slow, slowRight, inTime, liveTried, livePlayed, wanted int
+	var ready, readyPlayed, slow, slowRight, inTime, liveTried, livePlayed, wanted, castsWatched, castsSteady int
 	for _, e := range events {
 		switch e.str("event") {
 		case "play":
@@ -108,6 +108,13 @@ func Summarize(events []Event, days int) Report {
 			} else {
 				r.Casts["failed"]++
 			}
+		case "cast_end":
+			if played, halted := e.num("played_s"), e.num("halt_ms")/1000; played+halted >= 20 {
+				castsWatched++
+				if halted <= 0.03*(played+halted) {
+					castsSteady++
+				}
+			}
 		case "cast_link":
 			if e.flag("ok") {
 				r.CastForms[e.str("form")]++
@@ -133,6 +140,7 @@ func Summarize(events []Event, days int) Report {
 		share("REQ-0005", "a source left as too slow was not nearly ready", slowRight, slow, 5, 0.95),
 		share("REQ-0010", "a live channel that is opened plays", livePlayed, liveTried, 10, 0.8),
 		share("REQ-0016", "a cast that is started plays on the television", r.Casts["started"], r.Casts["started"]+r.Casts["failed"], 10, 0.95),
+		share("REQ-0016", "a cast keeps playing: it stands still at most 3% of the time", castsSteady, castsWatched, 10, 0.9),
 		discovery,
 	}
 	return r
