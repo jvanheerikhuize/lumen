@@ -25,6 +25,7 @@ type CastPlan struct {
 	CopyAudio bool
 	Video     *MediaStreamInfo
 	Audio     *MediaStreamInfo
+	Live      bool
 }
 
 // Form names the plan for the viewer.
@@ -71,25 +72,8 @@ func PlanCast(info MediaInfo, audioStreamIndex *int) (plan CastPlan, ok bool) {
 	return plan, true
 }
 
-// LiveRelayable reports whether every variant of a live channel can go to the television unconverted.
-func LiveRelayable(info MediaInfo) bool {
-	if len(info.VideoStreams) == 0 {
-		return false
-	}
-	for _, v := range info.VideoStreams {
-		if !castableVideo(v) {
-			return false
-		}
-	}
-	for i := range info.AudioStreams {
-		if !castableAudio(&info.AudioStreams[i]) {
-			return false
-		}
-	}
-	return true
-}
-
-// PlanLive picks the variant of a live channel to repackage or convert: the best one the television can show as it
+// PlanLive picks the variant of a live channel to repackage or convert. The television gets one continuous stream: it
+// does not get from one segment of a broadcast to the next without stopping (FCT-0023). The variant is the best one the television can show as it
 // is, else the best one there is. Its sound is the audio track listed with it.
 func PlanLive(info MediaInfo) (CastPlan, bool) {
 	var best *MediaStreamInfo
@@ -110,7 +94,7 @@ func PlanLive(info MediaInfo) (CastPlan, bool) {
 			break
 		}
 	}
-	return CastPlan{Video: best, Audio: audio, CopyVideo: castableVideo(*best), CopyAudio: castableAudio(audio)}, true
+	return CastPlan{Video: best, Audio: audio, CopyVideo: castableVideo(*best), CopyAudio: castableAudio(audio), Live: true}, true
 }
 
 // ProbeLive inspects a live channel; the answer is not kept, a channel can change its form.
@@ -177,6 +161,9 @@ func BuildCastArgs(input string, start float64, plan CastPlan, hwAccel, vaapiDev
 	if plan.Audio != nil {
 		if plan.CopyAudio {
 			args = append(args, "-c:a", "copy")
+			if plan.Live && plan.Audio.Codec == "aac" {
+				args = append(args, "-bsf:a", "aac_adtstoasc") // broadcast segments carry AAC without the header MP4 needs
+			}
 			if !plan.CopyVideo { // converted video begins exactly at start; copied sound must not begin earlier
 				args = append(args, "-copypriorss:a", "0")
 			}

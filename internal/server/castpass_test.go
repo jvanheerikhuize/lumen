@@ -197,11 +197,11 @@ func TestREQ0015_LiveLinkServesOnlyItsChannel(t *testing.T) {
 		t.Fatalf("adult account: %d", code)
 	}
 	code, p, raw := mint(t, srv, body)
-	if code != http.StatusCreated || !p.Live || p.Restart || !strings.HasSuffix(p.URL, "/live.m3u8") {
+	if code != http.StatusCreated || !p.Live || p.Restart || p.Form != "repackaged" || !strings.HasSuffix(p.URL, "/stream.mp4") {
 		t.Fatalf("%d %s", code, raw)
 	}
 
-	master := local(srv, p.URL)
+	master := strings.Replace(local(srv, p.URL), "stream.mp4", "live.m3u8", 1) // what the converter reads
 	resp, text := do(t, "GET", master)
 	if resp.Header.Get("Access-Control-Allow-Origin") != "*" {
 		t.Fatal("the receiver's player needs CORS")
