@@ -2,6 +2,9 @@ package streaming
 
 import (
 	"context"
+	"github.com/anacrolix/torrent"
+	"github.com/anacrolix/torrent/bencode"
+	"github.com/anacrolix/torrent/metainfo"
 	"net/http"
 	"net/url"
 	"os"
@@ -308,5 +311,59 @@ func TestFileIndexThatIsNotAVideo(t *testing.T) { // FCT-0020, seen live on 2026
 		if got := SelectTargetVideoFileIndex(c.files, c.idx); got != c.want {
 			t.Errorf("%s, asked %v: got %d, want %d", c.files[0].Name, c.idx, got, c.want)
 		}
+	}
+}
+
+func TestREQ0003_OnlyStartAndEndUntilReady(t *testing.T) { // FCT-0022
+	cfg := torrent.NewDefaultClientConfig()
+	cfg.DataDir, cfg.NoDHT, cfg.DisableTrackers, cfg.ListenPort = t.TempDir(), true, true, 0
+	cl, err := torrent.NewClient(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cl.Close()
+	const piece, pieces = 1 << 20, 200
+	info := metainfo.Info{Name: "pack", PieceLength: piece, Pieces: make([]byte, 20*pieces), Files: []metainfo.FileInfo{
+		{Path: []string{"cover.jpg"}, Length: 1000},
+		{Path: []string{"film.mp4"}, Length: pieces*piece - 1000},
+	}}
+	raw, err := bencode.Marshal(info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tor, err := cl.AddTorrent(&metainfo.MetaInfo{InfoBytes: raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-tor.GotInfo()
+	m := &TorrentEngineManager{swarms: map[string]*managedSwarm{}}
+	sw := &managedSwarm{t: tor, selectedIdx: -1, askedIdx: -1}
+	asked := 0
+	m.applyFileSelectionAndPrioritiesLocked(sw, &asked)
+	if sw.selectedIdx != 1 || sw.askedIdx != 0 {
+		t.Fatalf("chose %d, asked %d", sw.selectedIdx, sw.askedIdx)
+	}
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) { // no piece is wanted while it is still being checked
+		checking := false
+		for p := range pieces {
+			st := tor.PieceState(p)
+			checking = checking || st.Checking || st.Hashing || st.QueuedForHash || !st.Ok
+		}
+		if !checking {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the pieces were not checked in time")
+		}
+	}
+	wanted := func(p int) bool { return tor.Piece(p).State().Priority != torrent.PiecePriorityNone }
+	for p, want := range map[int]bool{0: true, 15: true, 100: false, 150: false, 196: true, 199: true} {
+		if wanted(p) != want {
+			t.Errorf("before ready, piece %d wanted: %v", p, wanted(p))
+		}
+	}
+	m.fillLocked(sw)
+	if !wanted(100) || !wanted(150) {
+		t.Error("the rest of the film must follow")
 	}
 }

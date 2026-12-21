@@ -18,6 +18,7 @@ import (
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/types/infohash"
 	"github.com/jvanheerikhuize/lumen/internal/types"
+	"golang.org/x/time/rate"
 )
 
 const (
@@ -264,6 +265,9 @@ type managedSwarm struct {
 	magnet           string
 	t                *torrent.Torrent
 	selectedIdx      int
+	askedIdx         int // the file number a caller gave, which need not be the file that was chosen
+	startingSince    time.Time
+	filling          bool // the rest of the file is requested too
 	lastAccessed     time.Time
 	ready            bool
 	errMsg           string
@@ -331,6 +335,12 @@ func (m *TorrentEngineManager) ensureClientLocked() (*torrent.Client, error) {
 	cfg.ListenPort = 0 // OS-assigned ephemeral port
 	// The network's chatter about malformed messages from strangers would bury our own log.
 	cfg.Slogger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
+	// A film cannot start before enough peers are found. By default 25 attempts wait up to 20 seconds each, and most
+	// addresses of a swarm are dead, so the search for the living ones would take most of a minute (FCT-0022).
+	cfg.NominalDialTimeout = 6 * time.Second
+	cfg.HalfOpenConnsPerTorrent = 80
+	cfg.TotalHalfOpenConns = 160
+	cfg.DialRateLimiter = rate.NewLimiter(60, 60)
 	cl, err := torrent.NewClient(cfg)
 	if err != nil {
 		return nil, err
@@ -491,6 +501,7 @@ func (m *TorrentEngineManager) startSwarmLocked(magnetURI string, fileIndex *int
 		magnet:         cleanMagnet,
 		t:              t,
 		selectedIdx:    selected,
+		askedIdx:       selected,
 		lastAccessed:   time.Now(),
 		readyCh:        make(chan struct{}),
 		lastSampleTime: time.Now(),
@@ -552,14 +563,16 @@ func (m *TorrentEngineManager) applyFileSelectionAndPrioritiesLocked(sw *managed
 		return
 	}
 	sw.selectedIdx = chosen
-
-	for i, f := range tFiles {
-		if i == chosen {
-			f.Download()
-		} else {
-			f.SetPriority(torrent.PiecePriorityNone)
-		}
+	if explicitIdx != nil {
+		sw.askedIdx = *explicitIdx
 	}
+
+	// Only the start and the end at first (REQ-0003): nothing else helps playback to begin (FCT-0022).
+	for _, f := range tFiles {
+		f.SetPriority(torrent.PiecePriorityNone)
+	}
+	sw.filling = false
+	sw.startingSince = time.Now()
 
 	targetFile := tFiles[chosen]
 	pieceLen := sw.t.Info().PieceLength
@@ -575,6 +588,23 @@ func (m *TorrentEngineManager) applyFileSelectionAndPrioritiesLocked(sw *managed
 		// Playback waits for the tail as much as for the head: a file may keep its index there (FCT-0004).
 		sw.t.Piece(p).SetPriority(torrent.PiecePriorityNow)
 	}
+}
+
+// startAloneFor is how long the start and end of a file have the swarm to themselves. If they are not in by then, a piece
+// may be missing from the swarm, and a longer stretch of the start can still make the file playable.
+const startAloneFor = 40 * time.Second
+
+// fillLocked requests the rest of the chosen file.
+func (m *TorrentEngineManager) fillLocked(sw *managedSwarm) {
+	if sw.filling || sw.t == nil || sw.t.Info() == nil {
+		return
+	}
+	files := sw.t.Files()
+	if sw.selectedIdx < 0 || sw.selectedIdx >= len(files) {
+		return
+	}
+	files[sw.selectedIdx].Download()
+	sw.filling = true
 }
 
 func (m *TorrentEngineManager) sampleSpeedLocked(sw *managedSwarm) {
@@ -629,7 +659,7 @@ func (m *TorrentEngineManager) GetBufferStatus(magnetURI string, fileIndex *int,
 		return BufferStatus{State: "connecting", Peers: peers}
 	}
 
-	if fileIndex != nil && *fileIndex >= 0 && *fileIndex < len(sw.t.Files()) && *fileIndex != sw.selectedIdx {
+	if fileIndex != nil && *fileIndex >= 0 && *fileIndex < len(sw.t.Files()) && *fileIndex != sw.askedIdx {
 		m.applyFileSelectionAndPrioritiesLocked(sw, fileIndex)
 	}
 
@@ -650,12 +680,18 @@ func (m *TorrentEngineManager) GetBufferStatus(magnetURI string, fileIndex *int,
 	m.mu.Unlock()
 
 	numPieces := tRef.NumPieces()
-	return ComputeBufferMetrics(offset, fileLen, pieceLen, fromByte, peers, speed, fileName, func(p int) bool {
+	status := ComputeBufferMetrics(offset, fileLen, pieceLen, fromByte, peers, speed, fileName, func(p int) bool {
 		if p < 0 || p >= numPieces {
 			return false
 		}
 		return tRef.PieceState(p).Complete
 	})
+	m.mu.Lock()
+	if status.State == "ready" || time.Since(sw.startingSince) > startAloneFor {
+		m.fillLocked(sw)
+	}
+	m.mu.Unlock()
+	return status
 }
 
 // GetStats returns the current TorrentStats (including file metadata list) for magnetURI.
@@ -744,7 +780,7 @@ func (m *TorrentEngineManager) ServeStream(w http.ResponseWriter, r *http.Reques
 		writeJSONError(w, http.StatusBadGateway, errMsg)
 		return
 	}
-	if fileIndex != nil && *fileIndex >= 0 && *fileIndex < len(sw.t.Files()) && *fileIndex != sw.selectedIdx {
+	if fileIndex != nil && *fileIndex >= 0 && *fileIndex < len(sw.t.Files()) && *fileIndex != sw.askedIdx {
 		m.applyFileSelectionAndPrioritiesLocked(sw, fileIndex)
 	}
 	tFiles := sw.t.Files()
@@ -755,6 +791,7 @@ func (m *TorrentEngineManager) ServeStream(w http.ResponseWriter, r *http.Reques
 	}
 	targetFile := tFiles[sw.selectedIdx]
 	sw.lastAccessed = time.Now()
+	m.fillLocked(sw) // someone is watching
 	m.mu.Unlock()
 
 	total := targetFile.Length()
