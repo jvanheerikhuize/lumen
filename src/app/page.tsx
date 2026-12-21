@@ -8,6 +8,9 @@ import { MediaCarousel, CarouselSkeleton } from '@/components/MediaCarousel';
 import { buildMediaRequest, MediaDetailModal, PlaybackContext } from '@/components/MediaDetailModal';
 import { VideoPlayerModal, SubtitleQuery, PlayableSource } from '@/components/VideoPlayerModal';
 import { rankSources } from '@/lib/streaming/pickSource';
+import { CastBar } from '@/components/CastBar';
+import { useCast } from '@/lib/useCast';
+import type { CastRequest, CastView } from '@/lib/cast';
 import { SettingsModal } from '@/components/SettingsModal';
 import { ProfileManagerModal } from '@/components/ProfileManagerModal';
 import { fetchGatewayIdentity, loadGatewayMenu, lumenColor, type GatewayIdentity } from '@/lib/gateway';
@@ -60,6 +63,16 @@ interface CatalogRow {
 interface HomeData {
   featured: MediaItem | null;
   rows: CatalogRow[];
+}
+
+const STARTED_CAST_KEY = 'lumen_started_cast';
+
+function readStartedCast(): { castId: string; media: MediaItem; season?: number; episode?: number } | null {
+  try {
+    return JSON.parse(localStorage.getItem(STARTED_CAST_KEY) || 'null');
+  } catch {
+    return null;
+  }
 }
 
 const VALID_TABS = new Set<AppTab>(['home', 'movies', 'tv', 'anime', 'live']);
@@ -550,7 +563,7 @@ export default function Home() {
     setActivePlayer({
       key: `live-${channel.id}`,
       title: channel.name,
-      sources: list.map((c) => ({ url: c.streamUrl, label: c.name })),
+      sources: list.map((c) => ({ url: c.streamUrl, label: c.name, image: c.logo })),
       initialSourceIndex: idx,
       isLive: channel.isLive,
     });
@@ -569,6 +582,33 @@ export default function Home() {
       setWatchProgress(updated);
     },
     [activePlayer]
+  );
+
+  // The browser that started a cast keeps saving progress from the television's position, also after a reload.
+  const lastCastSave = useRef(0);
+  const handleCastUpdate = useCallback((view: CastView) => {
+    const started = readStartedCast();
+    if (started?.castId !== view.id) return;
+    const over = view.state === 'ended' || view.state === 'failed';
+    if (over || Date.now() - lastCastSave.current >= 5000) {
+      lastCastSave.current = Date.now();
+      const position = view.reason === 'finished' ? view.duration : view.position;
+      setWatchProgress(saveWatchProgress(started.media, position, view.duration, started.season, started.episode));
+    }
+    if (over) localStorage.removeItem(STARTED_CAST_KEY);
+  }, []);
+  const cast = useCast(handleCastUpdate);
+  const startCast = cast.start;
+  const handleCast = useCallback(
+    async (request: CastRequest) => {
+      const view = await startCast(request);
+      if (activePlayer?.media) {
+        const { media, season, episode } = activePlayer;
+        localStorage.setItem(STARTED_CAST_KEY, JSON.stringify({ castId: view.id, media, season, episode }));
+      }
+      setActivePlayer(null);
+    },
+    [activePlayer, startCast]
   );
 
   const nextEpisodeAction = useMemo(() => {
@@ -807,10 +847,16 @@ export default function Home() {
         />
       )}
 
+      {cast.view && <div aria-hidden className="h-28 shrink-0" />}
+      <CastBar cast={cast} />
+
       {activePlayer && (
         <VideoPlayerModal
           key={activePlayer.key}
           title={activePlayer.title}
+          image={activePlayer.media?.posterPath ?? undefined}
+          televisions={cast.televisions}
+          onCast={handleCast}
           sources={activePlayer.sources}
           initialSourceIndex={activePlayer.initialSourceIndex}
           initialStartTime={activePlayer.initialStartTime}
