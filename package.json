@@ -19,6 +19,7 @@
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "go test ./cmd/... ./internal/... ./web/... && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/**/*.test.ts\"",
+    "test:e2e": "npm run build && go build -o bin/lumen ./cmd/lumen && node --test --test-timeout=90000 tests/e2e/player.e2e.mjs",
     "spec:check": "python3 tools/spec.py check --strict",
     "spec:render": "python3 tools/spec.py render --format markdown && python3 tools/spec.py render --format gherkin",
     "spec:index": "python3 tools/spec.py index"

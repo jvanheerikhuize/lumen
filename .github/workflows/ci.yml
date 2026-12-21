@@ -27,6 +27,10 @@ jobs:
       - run: go vet ./cmd/... ./internal/... ./web/...
       - run: npm test
       - run: go build -o bin/lumen ./cmd/lumen
+      - name: Browser suite
+        run: |
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          npm run test:e2e
       - name: Validate epistemic specification records via Spec-Blueprint
         run: |
           pip install pyyaml
