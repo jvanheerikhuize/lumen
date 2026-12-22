@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/jvanheerikhuize/lumen/internal/metadata"
 	"github.com/jvanheerikhuize/lumen/internal/state"
 	"github.com/jvanheerikhuize/lumen/internal/types"
 )
@@ -192,5 +193,16 @@ func TestKidsSearchKnowsTheGenres(t *testing.T) { // REQ-0014
 	}
 	if len(found[1].Genres) != 0 {
 		t.Fatal("the caller's list must stay as it was")
+	}
+}
+
+func TestKidsFilterSeesAnimeWarningGenres(t *testing.T) { // REQ-0014
+	m := metadata.AnilistMedia{ID: 1, Genres: []string{"Comedy", "Ecchi", "Sports"}}
+	if IsKidsSafeMedia(metadata.AnilistToMediaItem(m)) {
+		t.Fatal("expected an Ecchi anime to be blocked")
+	}
+	m.Genres = []string{"Comedy", "Sports"}
+	if !IsKidsSafeMedia(metadata.AnilistToMediaItem(m)) {
+		t.Fatal("expected a comedy sports anime to pass")
 	}
 }
