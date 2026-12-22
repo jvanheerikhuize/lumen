@@ -377,14 +377,14 @@ export const MediaDetailModal: React.FC<MediaDetailModalProps> = ({
         {/* Alternative sources (collapsed by default) */}
         {!loading && ranked.length > 1 && (
           <div>
-            <button
-              type="button"
-              onClick={() => setShowAllSources((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-sm leading-none text-zinc-400 hover:text-white transition-colors"
+            <Button
+              variant="ghost"
+              size="sm"
+              onPress={() => setShowAllSources((v) => !v)}
             >
               <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${showAllSources ? 'rotate-180' : ''}`} />
               <span className="text-trim">{showAllSources ? 'Hide other sources' : `Choose another source (${ranked.length - 1})`}</span>
-            </button>
+            </Button>
             {showAllSources && (
               <div className="mt-3 divide-y divide-white/[0.06] ring-1 ring-inset ring-white/[0.08] rounded-2xl overflow-hidden bg-white/[0.02]">
                 {ranked.slice(1, 31).map((source) => (

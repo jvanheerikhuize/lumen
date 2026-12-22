@@ -198,15 +198,15 @@ export const LiveChannelsGrid: React.FC<LiveChannelsGridProps> = ({ onPlayChanne
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-display text-lg sm:text-xl font-semibold text-white">Channels</h2>
               {country !== ALL && (
-                <button
-                  type="button"
-                  onClick={() => chooseCountry(ALL)}
+                <Button
+                  size="sm"
+                  className="ds-pill"
+                  onPress={() => chooseCountry(ALL)}
                   title="Show channels from all countries"
-                  className="h-6 inline-flex items-center justify-center gap-1 px-2.5 rounded-full bg-rose-500/15 text-rose-300 ring-1 ring-inset ring-rose-500/30 text-xs font-semibold leading-none hover:bg-rose-500/25 transition-colors"
                 >
                   <span className="text-trim">{countryLabel}</span>
                   <X className="w-3 h-3 shrink-0" />
-                </button>
+                </Button>
               )}
             </div>
             {channels !== null && (
@@ -215,13 +215,13 @@ export const LiveChannelsGrid: React.FC<LiveChannelsGridProps> = ({ onPlayChanne
                 {offlineCount > 0 && (
                   <>
                     {' · '}
-                    <button
-                      type="button"
-                      onClick={() => setShowOffline((v) => !v)}
-                      className="underline decoration-zinc-700 underline-offset-2 hover:text-zinc-300"
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onPress={() => setShowOffline((v) => !v)}
                     >
                       {showOffline ? 'hide' : 'show'} {offlineCount} offline
-                    </button>
+                    </Button>
                   </>
                 )}
               </p>

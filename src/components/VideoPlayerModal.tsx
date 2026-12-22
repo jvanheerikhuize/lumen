@@ -12,6 +12,7 @@ import { PlayJournal, type SourceOutcome } from '@/lib/playJournal';
 import { formatTime } from '@/lib/formatTime';
 import type { CastRequest, Television } from '@/lib/cast';
 import { formatLang, getPreferredSubtitleLang, matchesLanguage, setPreferredSubtitleLang } from '@/lib/subtitleLanguages';
+import { Button } from '@/components/ds';
 
 export interface SubtitleQuery {
   imdbId?: string;
@@ -1071,14 +1072,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             </p>
           )}
           {canSkipSource && (
-            <button
-              type="button"
-              onClick={() => tryNextSource('Skipped.', phase === 'ready', 'viewer')}
-              className="mt-1 h-9 px-3.5 rounded-lg inline-flex items-center justify-center gap-1.5 bg-white/10 hover:bg-white/20 text-xs font-semibold leading-none text-white transition-colors"
+            <Button
+              size="sm"
+              className="mt-1"
+              onPress={() => tryNextSource('Skipped.', phase === 'ready', 'viewer')}
             >
               <SkipForward className="w-3.5 h-3.5 shrink-0" />
               <span className="text-trim">Try another source</span>
-            </button>
+            </Button>
           )}
           {sources.length > 1 && <p className="text-[11px] text-zinc-500">Source {sourceIndex + 1} of {sources.length}</p>}
         </div>
@@ -1103,21 +1104,18 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <p className="text-sm text-zinc-200">{error}</p>
             <div className="flex items-center justify-center gap-2">
               {sources.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => selectSource((sourceIndex + 1) % sources.length, !isLive)}
-                  className="h-10 px-4 rounded-xl inline-flex items-center justify-center bg-white/10 hover:bg-white/15 text-white text-sm font-semibold leading-none transition-colors"
+                <Button
+                  onPress={() => selectSource((sourceIndex + 1) % sources.length, !isLive)}
                 >
                   <span className="text-trim">{isLive ? 'Next channel' : 'Try next source'}</span>
-                </button>
+                </Button>
               )}
-              <button
-                type="button"
-                onClick={onClose}
-                className="h-10 px-5 rounded-xl inline-flex items-center justify-center bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold leading-none transition-colors"
+              <Button
+                variant="primary"
+                onPress={onClose}
               >
                 <span className="text-trim">Back</span>
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -1282,14 +1280,15 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             </p>
             <p className="text-sm font-semibold text-white">{nextEpisode.label}</p>
           </div>
-          <button
-            type="button"
-            onClick={nextEpisode.onPlayNext}
-            className="h-9 px-4 rounded-full inline-flex items-center justify-center gap-1.5 bg-white hover:bg-zinc-200 text-black text-xs font-semibold leading-none shadow-lg transition-all shrink-0"
+          <Button
+            variant="primary"
+            size="sm"
+            className="ds-pill shrink-0"
+            onPress={nextEpisode.onPlayNext}
           >
             <Play className="w-3.5 h-3.5 fill-current shrink-0" />
             <span className="text-trim">Play now</span>
-          </button>
+          </Button>
         </div>
       )}
 
@@ -1636,31 +1635,29 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                           Sync ({subtitleDelay > 0 ? `+${subtitleDelay.toFixed(1)}s` : `${subtitleDelay.toFixed(1)}s`})
                         </span>
                         <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => adjustSubtitleDelay(-0.5)}
+                          <Button
+                            size="sm"
+                            onPress={() => adjustSubtitleDelay(-0.5)}
                             title="Advance subtitles 0.5s (G)"
-                            className="h-6 px-2 rounded-md inline-flex items-center justify-center leading-none bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 transition-colors"
                           >
                             <span className="text-trim">−0.5s</span>
-                          </button>
+                          </Button>
                           {subtitleDelay !== 0 && (
-                            <button
-                              type="button"
-                              onClick={() => setSubtitleDelay(0)}
-                              className="h-6 px-2 rounded-md inline-flex items-center justify-center leading-none bg-zinc-800 hover:bg-zinc-700 text-[11px] text-zinc-400 hover:text-white transition-colors"
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onPress={() => setSubtitleDelay(0)}
                             >
                               <span className="text-trim">0s</span>
-                            </button>
+                            </Button>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => adjustSubtitleDelay(0.5)}
+                          <Button
+                            size="sm"
+                            onPress={() => adjustSubtitleDelay(0.5)}
                             title="Delay subtitles 0.5s (H)"
-                            className="h-6 px-2 rounded-md inline-flex items-center justify-center leading-none bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 transition-colors"
                           >
                             <span className="text-trim">+0.5s</span>
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     )}
