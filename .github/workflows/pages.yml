@@ -41,7 +41,7 @@ jobs:
           done
           python3 /tmp/spec.py --root . index --out "${TARGET}/data/index.json"
       - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
