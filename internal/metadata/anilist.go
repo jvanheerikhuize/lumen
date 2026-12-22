@@ -157,12 +157,8 @@ func AnilistToMediaItem(m AnilistMedia) types.MediaItem {
 		poster = m.CoverImage.Large
 	}
 
-	genres := []string{"Anime"}
-	for _, g := range m.Genres {
-		if g != "Ecchi" && g != "Hentai" {
-			genres = append(genres, g)
-		}
-	}
+	// Keep every provider genre: the kids filter judges by them (REQ-0014).
+	genres := append([]string{"Anime"}, m.Genres...)
 
 	var voteAvg float64
 	if m.AverageScore > 0 {
