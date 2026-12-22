@@ -59,14 +59,15 @@ export async function openChrome() {
       await new Promise((r) => setTimeout(r, 100));
     }
   };
-  const button = (name) => `[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||b.textContent).trim()===${JSON.stringify(name)}&&!b.disabled)`;
+  // A design system button is a ui-button; the native button that takes the click is in its shadow root.
+  const button = (name) => `[...document.querySelectorAll('button,ui-button')].find(b=>(b.getAttribute('aria-label')||b.textContent).trim()===${JSON.stringify(name)}&&!b.disabled)`;
   return {
     errors, evaluate, until,
     goto: (url) => call('Page.navigate', { url }),
     has: (name) => evaluate(`Boolean(${button(name)})`),
     click: async (name) => {
       await until(`the button "${name}"`, `Boolean(${button(name)})`);
-      await evaluate(`${button(name)}.click()`);
+      await evaluate(`{const b=${button(name)};(b.shadowRoot?.querySelector('button')??b).click()}`);
     },
     close: async () => {
       const gone = new Promise((resolve) => proc.once('exit', resolve));

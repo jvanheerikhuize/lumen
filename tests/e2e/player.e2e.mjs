@@ -42,6 +42,14 @@ test('SPC-0001: a film plays from the home page and its start is on record (REQ-
   assert.ok(r.discover.launch >= 1 && r.discover.hero >= 1, JSON.stringify(r.discover));
 });
 
+test('REQ-0002: the other sources of a title can be shown and hidden again', async () => {
+  await page.click('More info');
+  await page.click('Choose another source (2)');
+  await page.until('the other sources', `document.body.innerText.includes('Source 2')`);
+  await page.click('Hide other sources');
+  await page.until('the list to close', `!document.body.innerText.includes('Source 2')`);
+});
+
 test('REQ-0005: a nearly ready source is kept after 90 seconds, a dead one is not', async () => {
   world.state.swarm[1] = { state: 'buffering', complete: false, headBytes: 30 * MB, downloadSpeed: 13 * MB };
   await openFilm();
