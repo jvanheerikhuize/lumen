@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import Hls from 'hls.js';
 import { pastGap } from '@/lib/bufferGap';
-import { giveUpReason, GIVE_UP_TEXT, isStillPicture, NO_PICTURE_MS, SpeedMean } from '@/lib/failover';
+import { cannotKeepUp, giveUpReason, GIVE_UP_TEXT, isStillPicture, NO_PICTURE_MS, SpeedMean } from '@/lib/failover';
 import { PlayJournal, type SourceOutcome } from '@/lib/playJournal';
 import { formatTime } from '@/lib/formatTime';
 import type { CastRequest, Television } from '@/lib/cast';
@@ -95,7 +95,6 @@ const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 const START_BUFFER_SECONDS = 15;
 const MAX_BUFFER_SECONDS = 60;
 // Mid-playback: switch source if a stall on a too-slow swarm lasts this long.
-const MAX_STALL_MS = 45_000;
 /** A live channel without a picture for this long is not on air for this viewer. */
 const LIVE_START_MS = 30_000;
 
@@ -515,8 +514,14 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         shown = Math.max(a, isFinite(serverAhead) ? serverAhead : bufferTarget);
         enough = nearEnd || serverAhead >= bufferTarget || a >= bufferTarget || (!bytesPerSec && browserIdle);
 
-        const tooSlow = bytesPerSec > 0 && !st?.complete && (st?.downloadSpeed || 0) < bytesPerSec * 0.9;
-        if (!enough && tooSlow && isPlaying && Date.now() - bufferingSince.current > MAX_STALL_MS && sources.length > sourceIndex + 1) {
+        const tooSlow = cannotKeepUp({
+          wanted: wantPlay.current,
+          heldMs: Date.now() - bufferingSince.current,
+          bytesPerSec,
+          downloadSpeed: st?.downloadSpeed || 0,
+          complete: Boolean(st?.complete),
+        });
+        if (!enough && tooSlow && sources.length > sourceIndex + 1) {
           tryNextRef.current('This source can’t keep up.', true, 'cannot_keep_up');
           return;
         }
@@ -537,7 +542,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       }
     }, 400);
     return () => clearInterval(id);
-  }, [buffering, phase, bufferTarget, isLive, magnet, isPlaying, sourceIndex, sources.length]);
+  }, [buffering, phase, bufferTarget, isLive, magnet, sourceIndex, sources.length]);
 
   const onWaiting = () => {
     const video = videoRef.current;

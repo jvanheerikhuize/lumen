@@ -41,6 +41,15 @@ export function giveUpReason(s: PrepareState, elapsedMs: number): GiveUp | null 
   return elapsedMs > (alive ? MAX_PATIENT_MS : MAX_PREPARE_MS) ? 'slow' : null;
 }
 
+/** A ready source that holds playback back this long, and downloads slower than the film plays, is left (REQ-0005). */
+export const MAX_STALL_MS = 45_000;
+
+/** `wanted` is whether the viewer wants it to play, which is so before the first picture too. */
+export function cannotKeepUp(s: { wanted: boolean; heldMs: number; bytesPerSec: number; downloadSpeed: number; complete: boolean }): boolean {
+  if (!s.wanted || s.complete || s.bytesPerSec <= 0) return false;
+  return s.heldMs > MAX_STALL_MS && s.downloadSpeed < s.bytesPerSec * 0.9;
+}
+
 /** A ready source that shows nothing for this long is not going to. Converting a heavy file starts well within it. */
 export const NO_PICTURE_MS = 60_000;
 
