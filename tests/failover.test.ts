@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { giveUpReason, isStillPicture, SpeedMean, type PrepareState } from '../src/lib/failover.ts';
+import { cannotKeepUp, giveUpReason, isStillPicture, SpeedMean, type PrepareState } from '../src/lib/failover.ts';
 
 const MB = 1024 * 1024;
 const s = (p: Partial<PrepareState>): PrepareState => ({ state: 'buffering', headBytes: 0, headTarget: 30 * MB, peers: 5, downloadSpeed: 0, ...p });
@@ -40,4 +40,14 @@ test('REQ-0005: one slow moment does not drop a source that downloads well', () 
   // A swarm that has really dried up is still left.
   for (let i = 0; i < 14; i++) speed = mean.add(52_000 + i * 1500, 50 * 1024);
   assert.equal(giveUpReason(half(speed), 73_000), 'slow');
+});
+
+test('REQ-0005: a ready source that is too slow is left, also before the first picture', () => {
+  const held = { wanted: true, heldMs: 46_000, bytesPerSec: 2 * MB, downloadSpeed: MB, complete: false };
+  assert.equal(cannotKeepUp(held), true);
+  assert.equal(cannotKeepUp({ ...held, heldMs: 44_000 }), false);
+  assert.equal(cannotKeepUp({ ...held, wanted: false }), false); // paused by the viewer
+  assert.equal(cannotKeepUp({ ...held, downloadSpeed: 2 * MB }), false);
+  assert.equal(cannotKeepUp({ ...held, complete: true }), false);
+  assert.equal(cannotKeepUp({ ...held, bytesPerSec: 0 }), false); // length not known
 });

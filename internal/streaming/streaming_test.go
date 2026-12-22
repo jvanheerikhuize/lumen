@@ -182,11 +182,11 @@ func TestREQ0003_HeadAndTailPiecePrioritizationAndIdleEviction(t *testing.T) {
 	const pieceLen int64 = 1024 * 1024
 
 	first, headEnd, tailStart, last, headTarget := CalculatePriorityPieceRanges(0, fileSize, pieceLen)
-	if headTarget != 42949673 {
-		t.Fatalf("expected headTarget 42949673 (~40 MB), got %d", headTarget)
+	if headTarget != 10737418 {
+		t.Fatalf("expected headTarget 10737418 (~10 MB), got %d", headTarget)
 	}
-	if first != 0 || headEnd != 40 {
-		t.Fatalf("expected head pieces [0..40], got [%d..%d]", first, headEnd)
+	if first != 0 || headEnd != 10 {
+		t.Fatalf("expected head pieces [0..10], got [%d..%d]", first, headEnd)
 	}
 	if tailStart != 2044 || last != 2047 {
 		t.Fatalf("expected tail pieces [2044..2047] (last 4 MB), got [%d..%d]", tailStart, last)
@@ -194,7 +194,7 @@ func TestREQ0003_HeadAndTailPiecePrioritizationAndIdleEviction(t *testing.T) {
 
 	// Not ready when only half of head is downloaded
 	statusBuffering := ComputeBufferMetrics(0, fileSize, pieceLen, 0, 12, 5*1024*1024, "Movie.mp4", func(p int) bool {
-		return p < 20
+		return p < 5
 	})
 	if statusBuffering.State != "buffering" {
 		t.Fatalf("expected buffering, got %s", statusBuffering.State)
@@ -202,10 +202,26 @@ func TestREQ0003_HeadAndTailPiecePrioritizationAndIdleEviction(t *testing.T) {
 
 	// Ready when headBytes >= headTarget AND tailReady == true
 	statusReady := ComputeBufferMetrics(0, fileSize, pieceLen, 0, 12, 5*1024*1024, "Movie.mp4", func(p int) bool {
-		return p <= 41 || p >= tailStart
+		return p <= headEnd || p >= tailStart
 	})
 	if statusReady.State != "ready" || !statusReady.TailReady || statusReady.HeadBytes < headTarget {
 		t.Fatalf("expected ready with tailReady, got %+v", statusReady)
+	}
+
+	// A complete head without the tail is not enough; 1.5 x 2% of the file (~61.4 MB) is
+	for pieces, want := range map[int]string{11: "buffering", 61: "buffering", 62: "ready"} {
+		got := ComputeBufferMetrics(0, fileSize, pieceLen, 0, 12, 0, "Movie.mp4", func(p int) bool { return p < pieces })
+		if got.State != want || got.TailReady {
+			t.Fatalf("expected %s with %d pieces and no tail, got %+v", want, pieces, got)
+		}
+	}
+
+	// The head target of small and very large files
+	const mb int64 = 1024 * 1024
+	for size, want := range map[int64]int64{0: 0, 5 * mb: 5 * mb, 300 * mb: 8 * mb, 80 * 1024 * mb: 16 * mb} {
+		if got := HeadTargetFor(size); got != want {
+			t.Fatalf("HeadTargetFor(%d): expected %d, got %d", size, want, got)
+		}
 	}
 
 	// Idle swarm eviction after 20 minutes
@@ -357,7 +373,7 @@ func TestREQ0003_OnlyStartAndEndUntilReady(t *testing.T) { // FCT-0022
 		}
 	}
 	wanted := func(p int) bool { return tor.Piece(p).State().Priority != torrent.PiecePriorityNone }
-	for p, want := range map[int]bool{0: true, 15: true, 100: false, 150: false, 196: true, 199: true} {
+	for p, want := range map[int]bool{0: true, 8: true, 15: false, 100: false, 150: false, 196: true, 199: true} {
 		if wanted(p) != want {
 			t.Errorf("before ready, piece %d wanted: %v", p, wanted(p))
 		}

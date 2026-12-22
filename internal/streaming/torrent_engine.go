@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	HeadMinBytes = 16 * 1024 * 1024 // 16 MB
-	HeadMaxBytes = 64 * 1024 * 1024 // 64 MB
+	HeadMinBytes = 8 * 1024 * 1024  // 8 MB
+	HeadMaxBytes = 16 * 1024 * 1024 // 16 MB
 	TailBytes    = 4 * 1024 * 1024  // 4 MB
 	MaxIdleTime  = 20 * time.Minute // 20 minutes
 )
@@ -52,14 +52,23 @@ type PieceRange struct {
 	To   int
 }
 
-// HeadTargetFor returns the target head pre-buffer size (~2% of fileSize, clamped between 16 MB and 64 MB, capped at fileSize).
+// HeadTargetFor returns the target head pre-buffer size (~0.5% of fileSize, clamped between 8 MB and 16 MB, capped at fileSize).
 func HeadTargetFor(fileSize int64) int64 {
+	return headShare(fileSize, 0.005, HeadMinBytes, HeadMaxBytes)
+}
+
+// noTailHeadFor returns the contiguous start that makes a file ready although its tail is missing (REQ-0003). It is much
+// more than the head target, so that a file with its index at the end is not let through too early.
+func noTailHeadFor(fileSize int64) int64 {
+	return headShare(fileSize, 0.02, 16*1024*1024, 64*1024*1024) * 3 / 2
+}
+
+func headShare(fileSize int64, share float64, lowest, highest int64) int64 {
 	if fileSize <= 0 {
 		return 0
 	}
-	twoPct := int64(math.Round(float64(fileSize) * 0.02))
-	clamped := max(int64(HeadMinBytes), min(int64(HeadMaxBytes), twoPct))
-	return min(fileSize, clamped)
+	part := int64(math.Round(float64(fileSize) * share))
+	return min(fileSize, max(lowest, min(highest, part)))
 }
 
 // CalculatePriorityPieceRanges computes the file's piece boundaries and high-priority head and tail piece ranges.
@@ -169,7 +178,7 @@ func ComputeBufferMetrics(
 
 	complete := completed == totalPieces
 	ready := (headBytes >= headTarget && tailReady) ||
-		headBytes >= int64(float64(headTarget)*1.5) ||
+		headBytes >= noTailHeadFor(fileLength) ||
 		complete
 
 	state := "buffering"
