@@ -88,24 +88,39 @@ func CalculatePriorityPieceRanges(offset, fileLength, pieceLength int64) (first,
 	return first, headEnd, tailStart, last, headTarget
 }
 
-// ComputeBufferMetrics calculates BufferStatus for a file given a piece completion predicate.
+// ComputeBufferMetrics calculates BufferStatus for a file given a piece completion predicate and the number of bytes
+// each piece still misses (nil: only whole pieces are counted).
 func ComputeBufferMetrics(
 	offset, fileLength, pieceLength, fromByte int64,
 	peers int,
 	downloadSpeed float64,
 	fileName string,
 	pieceDone func(pieceIdx int) bool,
+	pieceMissing func(pieceIdx int) int64,
 ) BufferStatus {
 	if fileLength <= 0 || pieceLength <= 0 {
 		return BufferStatus{State: "connecting", Peers: peers}
 	}
-	first, _, tailStart, last, headTarget := CalculatePriorityPieceRanges(offset, fileLength, pieceLength)
+	first, headEnd, tailStart, last, headTarget := CalculatePriorityPieceRanges(offset, fileLength, pieceLength)
 
 	piece := first
 	for piece <= last && pieceDone(piece) {
 		piece++
 	}
-	headBytes := max(int64(0), min(fileLength, int64(piece)*pieceLength-offset))
+	// verified is the contiguous start on disk: only this may make the file ready or count as ahead.
+	verified := max(int64(0), min(fileLength, int64(piece)*pieceLength-offset))
+
+	// The start progress also counts what has arrived of unfinished head pieces, which load side by side. Where in a
+	// piece those bytes lie is unknown, so any that could belong to a neighbouring file are left out.
+	var received int64
+	if pieceMissing != nil {
+		for p := first; p <= headEnd; p++ {
+			start := max(offset, int64(p)*pieceLength)
+			inFile := min(offset+fileLength, int64(p+1)*pieceLength) - start
+			inHead := min(offset+headTarget, int64(p+1)*pieceLength) - start
+			received += max(0, min(inHead, inFile-pieceMissing(p)))
+		}
+	}
 
 	tailReady := true
 	for p := tailStart; p <= last; p++ {
@@ -161,7 +176,7 @@ func ComputeBufferMetrics(
 		}
 	}
 
-	aheadBytes := headBytes
+	aheadBytes := verified
 	from := max(int64(0), min(fromByte, fileLength-1))
 	if from > 0 {
 		startPiece := int((offset + from) / pieceLength)
@@ -177,8 +192,8 @@ func ComputeBufferMetrics(
 	}
 
 	complete := completed == totalPieces
-	ready := (headBytes >= headTarget && tailReady) ||
-		headBytes >= noTailHeadFor(fileLength) ||
+	ready := (verified >= headTarget && tailReady) ||
+		verified >= noTailHeadFor(fileLength) ||
 		complete
 
 	state := "buffering"
@@ -190,7 +205,7 @@ func ComputeBufferMetrics(
 		State:            state,
 		FileName:         fileName,
 		FileSize:         fileLength,
-		HeadBytes:        headBytes,
+		HeadBytes:        max(verified, received),
 		HeadTarget:       headTarget,
 		TailReady:        tailReady,
 		AheadBytes:       aheadBytes,
@@ -694,6 +709,11 @@ func (m *TorrentEngineManager) GetBufferStatus(magnetURI string, fileIndex *int,
 			return false
 		}
 		return tRef.PieceState(p).Complete
+	}, func(p int) int64 {
+		if p < 0 || p >= numPieces {
+			return pieceLen
+		}
+		return tRef.PieceBytesMissing(p)
 	})
 	m.mu.Lock()
 	if status.State == "ready" || time.Since(sw.startingSince) > startAloneFor {

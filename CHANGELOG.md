@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Real seed counts (`FCT-0019`):** A year or resolution after a word ending in "s" was read as the number of seeders, which put weak sources first for 23 of 25 popular films. Tracker names no longer make a file 4K, and an HDRip is no longer ranked as HDR.
 
 ### Changed
+- **The start percentage moves inside large torrent blocks (`REQ-0003`):** It now counts the received parts of unfinished first pieces instead of standing at 0% until a whole piece is in. Readiness still waits for verified pieces.
 - **Less to wait for before a film starts (`REQ-0003`):** A torrent is ready with the first 0.5% of the file (8 to 16 MB) instead of 2% (16 to 64 MB), next to the last 4 MB. A source too slow for the film is now also left when it has not shown a picture yet (`REQ-0005`).
 - **Films start sooner (`FCT-0022`):** Lumen gives up on dead peers after 6 seconds, tries more at a time, and downloads only the first and last part until the film can start. Measured over six films: 12.7 instead of 20.4 seconds on average.
 - **Patient failover (`REQ-0005`):** A source that is nearly ready and still downloading is no longer dropped after 90 seconds, and the end of a file is fetched as urgently as its start (`FCT-0018`).

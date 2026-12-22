@@ -195,7 +195,7 @@ func TestREQ0003_HeadAndTailPiecePrioritizationAndIdleEviction(t *testing.T) {
 	// Not ready when only half of head is downloaded
 	statusBuffering := ComputeBufferMetrics(0, fileSize, pieceLen, 0, 12, 5*1024*1024, "Movie.mp4", func(p int) bool {
 		return p < 5
-	})
+	}, nil)
 	if statusBuffering.State != "buffering" {
 		t.Fatalf("expected buffering, got %s", statusBuffering.State)
 	}
@@ -203,14 +203,14 @@ func TestREQ0003_HeadAndTailPiecePrioritizationAndIdleEviction(t *testing.T) {
 	// Ready when headBytes >= headTarget AND tailReady == true
 	statusReady := ComputeBufferMetrics(0, fileSize, pieceLen, 0, 12, 5*1024*1024, "Movie.mp4", func(p int) bool {
 		return p <= headEnd || p >= tailStart
-	})
+	}, nil)
 	if statusReady.State != "ready" || !statusReady.TailReady || statusReady.HeadBytes < headTarget {
 		t.Fatalf("expected ready with tailReady, got %+v", statusReady)
 	}
 
 	// A complete head without the tail is not enough; 1.5 x 2% of the file (~61.4 MB) is
 	for pieces, want := range map[int]string{11: "buffering", 61: "buffering", 62: "ready"} {
-		got := ComputeBufferMetrics(0, fileSize, pieceLen, 0, 12, 0, "Movie.mp4", func(p int) bool { return p < pieces })
+		got := ComputeBufferMetrics(0, fileSize, pieceLen, 0, 12, 0, "Movie.mp4", func(p int) bool { return p < pieces }, nil)
 		if got.State != want || got.TailReady {
 			t.Fatalf("expected %s with %d pieces and no tail, got %+v", want, pieces, got)
 		}
@@ -240,6 +240,44 @@ func TestREQ0003_HeadAndTailPiecePrioritizationAndIdleEviction(t *testing.T) {
 	}
 	if _, err := os.Stat(swarmCache); !os.IsNotExist(err) {
 		t.Fatalf("expected temporary cache directory %s to be removed on eviction", swarmCache)
+	}
+}
+
+func TestREQ0003_StartProgressInsideLargePieces(t *testing.T) {
+	const mb int64 = 1 << 20
+	const piece = 8 * mb
+	// status of a 2 GB file at offset, given the bytes received per piece; no piece is verified.
+	status := func(offset int64, received map[int]int64) BufferStatus {
+		return ComputeBufferMetrics(offset, 2048*mb, piece, 0, 12, 0, "Movie.mp4",
+			func(int) bool { return false },
+			func(p int) int64 { return piece - received[p] })
+	}
+	for name, c := range map[string]struct {
+		offset   int64
+		received map[int]int64
+		want     int64
+	}{
+		"part of the first piece": {0, map[int]int64{0: 3 * mb}, 3 * mb},
+		"two head pieces add up":  {0, map[int]int64{0: 3 * mb, 1: 2 * mb}, 5 * mb},
+		"beyond the head":         {0, map[int]int64{2: 8 * mb}, 0},
+		// The file starts 6 MB into piece 0, of which only 2 MB are its own.
+		"bytes may be the neighbour's":    {6 * mb, map[int]int64{0: 6 * mb}, 0},
+		"some must be the file's":         {6 * mb, map[int]int64{0: 7 * mb}, mb},
+		"mid-piece start, two pieces":     {6 * mb, map[int]int64{0: 7 * mb, 1: 4 * mb}, 5 * mb},
+		"clipped to the head target":      {6 * mb, map[int]int64{0: 8 * mb, 1: 8 * mb, 2: 8 * mb}, HeadTargetFor(2048 * mb)},
+		"full but unverified head pieces": {0, map[int]int64{0: 8 * mb, 1: 8 * mb}, HeadTargetFor(2048 * mb)},
+	} {
+		got := status(c.offset, c.received)
+		if got.HeadBytes != c.want || got.State != "buffering" || got.AheadBytes != 0 || got.TailReady || got.DownloadedRanges != nil {
+			t.Errorf("%s: want headBytes %d, got %+v", name, c.want, got)
+		}
+	}
+
+	// A fully received head and tail stay buffering until they are verified.
+	got := ComputeBufferMetrics(0, 2048*mb, piece, 0, 12, 0, "Movie.mp4",
+		func(int) bool { return false }, func(int) int64 { return 0 })
+	if got.State != "buffering" || got.AheadBytes != 0 || got.TailReady || got.Complete || got.Progress != 0 {
+		t.Errorf("unverified file: got %+v", got)
 	}
 }
 
