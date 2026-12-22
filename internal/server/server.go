@@ -393,16 +393,22 @@ func (s *Server) handleKidsTrending(w http.ResponseWriter, r *http.Request) {
 	}()
 	wg.Wait()
 
-	familyMovies = FilterKidsSafeMedia(familyMovies)
-	animMovies = FilterKidsSafeMedia(animMovies)
-	familySeries = FilterKidsSafeMedia(familySeries)
-	animSeries = FilterKidsSafeMedia(animSeries)
-	comedyMovies = FilterKidsSafeMedia(comedyMovies)
-	adventureMovies = FilterKidsSafeMedia(adventureMovies)
-	docs = FilterKidsSafeMedia(docs)
-	animeTrending = FilterKidsSafeMedia(animeTrending)
+	// One lookup for all rows, so that the rows below read the age ratings from the cache.
+	var allRows []types.MediaItem
+	for _, row := range [][]types.MediaItem{familyMovies, animMovies, familySeries, animSeries, comedyMovies, adventureMovies, docs, animeTrending} {
+		allRows = append(allRows, row...)
+	}
+	_ = filterKids(ctx, allRows)
+	familyMovies = filterKids(ctx, familyMovies)
+	animMovies = filterKids(ctx, animMovies)
+	familySeries = filterKids(ctx, familySeries)
+	animSeries = filterKids(ctx, animSeries)
+	comedyMovies = filterKids(ctx, comedyMovies)
+	adventureMovies = filterKids(ctx, adventureMovies)
+	docs = filterKids(ctx, docs)
+	animeTrending = filterKids(ctx, animeTrending)
 
-	fallbackKids := FilterKidsSafeMedia(metadata.SampleMediaCatalog)
+	fallbackKids := FilterKidsSafeMedia(metadata.SampleMediaCatalog) // offline sample: genres only
 	var fallbackMovies, fallbackSeries []types.MediaItem
 	for _, m := range fallbackKids {
 		if m.MediaType == "movie" {
@@ -532,7 +538,7 @@ func (s *Server) handleMediaDetails(w http.ResponseWriter, r *http.Request) {
 		_ = streaming.GetTrackers(ctx)
 	}()
 	wgInit.Wait()
-	if details != nil && len(details.Genres) > 0 && !IsKidsSafeMedia(*details) && isKidsModeRequest(r) {
+	if details != nil && len(details.Genres) > 0 && isKidsModeRequest(r) && !kidsAllowed(ctx, *details) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "This title is not in the kids catalog."})
 		return
 	}
@@ -693,7 +699,7 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 			Page:    (skip / metadata.AnilistPageSize) + 1,
 		})
 		if kidsMode {
-			items = FilterKidsSafeMedia(items)
+			items = filterKids(ctx, items)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"items":   items,
@@ -761,7 +767,7 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		}()
 		wg.Wait()
 
-		merged := FilterKidsSafeMedia(dedupeMediaItems(interleaveMedia(familyItems, animItems)))
+		merged := filterKids(ctx, dedupeMediaItems(interleaveMedia(familyItems, animItems)))
 		hasMore := float64(len(familyItems)) >= float64(metadata.CinemetaPageSize)*0.8 ||
 			float64(len(animItems)) >= float64(metadata.CinemetaPageSize)*0.8
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -779,7 +785,7 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	})
 	items := rawItems
 	if kidsMode {
-		items = FilterKidsSafeMedia(rawItems)
+		items = filterKids(ctx, rawItems)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items":   items,
@@ -843,7 +849,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if kidsMode {
-		results = FilterKidsSafeMedia(withGenres(ctx, results, metadata.GetCinemetaMeta))
+		results = filterKids(ctx, withGenres(ctx, results, metadata.GetCinemetaMeta))
 	}
 
 	qLower := strings.ToLower(q)
