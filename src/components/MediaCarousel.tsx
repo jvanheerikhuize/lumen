@@ -4,6 +4,7 @@ import React, { useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { MediaItem } from '@/types';
 import { PosterCard, PosterSkeleton } from '@/components/PosterCard';
+import { Button } from '@/components/ds';
 
 interface MediaCarouselProps {
   title: string;
@@ -43,22 +44,22 @@ export const MediaCarousel: React.FC<MediaCarouselProps> = ({
           {subtitle && <p className="text-xs text-zinc-500 mt-0.5 truncate">{subtitle}</p>}
         </div>
         <div className="hidden sm:flex items-center gap-1.5 opacity-0 group-hover/row:opacity-100 transition-opacity shrink-0">
-          <button
-            type="button"
-            onClick={() => scroll(-1)}
+          <Button
+            size="sm"
+            className="ds-pill"
+            onPress={() => scroll(-1)}
             aria-label="Scroll left"
-            className="w-8 h-8 rounded-full inline-flex items-center justify-center bg-white/[0.06] hover:bg-white/15 text-zinc-300 hover:text-white transition-colors"
           >
             <ChevronLeft className="w-4 h-4 shrink-0" />
-          </button>
-          <button
-            type="button"
-            onClick={() => scroll(1)}
+          </Button>
+          <Button
+            size="sm"
+            className="ds-pill"
+            onPress={() => scroll(1)}
             aria-label="Scroll right"
-            className="w-8 h-8 rounded-full inline-flex items-center justify-center bg-white/[0.06] hover:bg-white/15 text-zinc-300 hover:text-white transition-colors"
           >
             <ChevronRight className="w-4 h-4 shrink-0" />
-          </button>
+          </Button>
         </div>
       </div>
 

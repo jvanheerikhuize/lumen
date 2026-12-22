@@ -18,6 +18,7 @@ import {
 import { LiveChannel, MediaItem } from '@/types';
 import { Logo } from '@/components/Logo';
 import { HouseholdMember, getMemberDisplayName } from '@/lib/watchProgress';
+import { Button } from '@/components/ds';
 
 export type AppTab = 'home' | 'movies' | 'tv' | 'anime' | 'live';
 
@@ -414,17 +415,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <span className="text-trim">Who’s watching?</span>
                     </span>
                     {onOpenProfileManager && (
-                      <button
-                        type="button"
-                        onClick={() => {
+                      <Button
+                        size="sm"
+                        onPress={() => {
                           setProfileMenuOpen(false);
                           onOpenProfileManager();
                         }}
-                        className="h-6 px-2 rounded-lg inline-flex items-center justify-center gap-1 bg-white/[0.07] hover:bg-white/[0.14] text-[11px] font-semibold leading-none text-zinc-200 hover:text-white ring-1 ring-inset ring-white/10 transition-colors"
                       >
                         <SlidersHorizontal className="w-3 h-3 shrink-0" />
                         <span className="text-trim">Manage</span>
-                      </button>
+                      </Button>
                     )}
                   </div>
 
