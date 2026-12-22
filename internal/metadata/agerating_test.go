@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 func binding(imdb, qid string) map[string]struct {
@@ -57,6 +58,10 @@ func TestMinimumAgesCachesAndFailsClosed(t *testing.T) {
 	MinimumAges(context.Background(), []string{"tt0114709", "tt7678620"})
 	if calls != 1 {
 		t.Fatalf("second call should come from the cache, fetched %d times", calls)
+	}
+
+	if e := ageCache["tt7678620"]; time.Until(e.expires) > ageUnknownTTL {
+		t.Fatalf("a title without a rating must be asked again within %v", ageUnknownTTL)
 	}
 
 	clear(ageCache)

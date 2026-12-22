@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -20,6 +21,7 @@ const UnknownAge = -1
 const (
 	wikidataSPARQL    = "https://query.wikidata.org/sparql"
 	ageRatingTTL      = 24 * time.Hour
+	ageUnknownTTL     = time.Hour
 	ageRatingRetry    = 10 * time.Minute
 	ageRatingMaxCache = 5000
 	ageRatingBatch    = 60
@@ -65,7 +67,8 @@ var (
 
 // MinimumAges returns, per IMDb identifier, the highest age any known rating system sets for the title,
 // or UnknownAge. The strictest system counts: a title rated 0 in one country and 12 in another gets 12.
-// Answers are cached for a day; a failed lookup is tried again after ten minutes.
+// A rating is cached for a day, the absence of one for an hour (a query that succeeds can still miss a title
+// that is rated), and a failed lookup is tried again after ten minutes.
 func MinimumAges(ctx context.Context, imdbIDs []string) map[string]int {
 	out := make(map[string]int, len(imdbIDs))
 	var missing []string
@@ -96,9 +99,8 @@ func MinimumAges(ctx context.Context, imdbIDs []string) map[string]int {
 			slots <- struct{}{}
 			defer func() { <-slots }()
 			ages, err := ageFetch(ctx, batch)
-			expires := time.Now().Add(ageRatingTTL)
 			if err != nil {
-				expires = time.Now().Add(ageRatingRetry)
+				log.Printf("[kids] wikidata age ratings for %d titles: %v", len(batch), err)
 			}
 			ageMu.Lock()
 			if len(ageCache)+len(batch) > ageRatingMaxCache {
@@ -106,10 +108,14 @@ func MinimumAges(ctx context.Context, imdbIDs []string) map[string]int {
 			}
 			for _, id := range batch {
 				age, ok := ages[id]
-				if !ok {
-					age = UnknownAge
+				ttl := ageRatingTTL
+				switch {
+				case err != nil:
+					age, ttl = UnknownAge, ageRatingRetry
+				case !ok:
+					age, ttl = UnknownAge, ageUnknownTTL
 				}
-				ageCache[id] = ageEntry{age: age, expires: expires}
+				ageCache[id] = ageEntry{age: age, expires: time.Now().Add(ttl)}
 			}
 			ageMu.Unlock()
 			outMu.Lock()
