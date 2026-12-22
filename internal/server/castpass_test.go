@@ -95,6 +95,10 @@ func TestREQ0015_LinkServesOneItemUntilTheCastEnds(t *testing.T) {
 		t.Fatalf("link %s", p.URL)
 	}
 	u := local(srv, p.URL)
+	changed := "x" + p.ID[1:]
+	if changed == p.ID { // one in 64 tokens begins with an x already
+		changed = "y" + p.ID[1:]
+	}
 	if resp, _ := do(t, "HEAD", u); resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "video/mp4" || resp.Header.Get("Accept-Ranges") != "none" {
 		t.Fatalf("HEAD %d %v", resp.StatusCode, resp.Header)
 	}
@@ -102,7 +106,7 @@ func TestREQ0015_LinkServesOneItemUntilTheCastEnds(t *testing.T) {
 		strings.Replace(u, "stream.mp4", "video.mp4", 1),
 		strings.Replace(u, "stream.mp4", "live.m3u8", 1),
 		strings.Replace(u, "stream.mp4", "relay/a/b/part.ts", 1),
-		strings.Replace(u, p.ID, "x"+p.ID[1:], 1),
+		strings.Replace(u, p.ID, changed, 1),
 		srv.URL + "/cast-pass/",
 	} {
 		if resp, _ := do(t, "GET", other); resp.StatusCode != http.StatusNotFound {
