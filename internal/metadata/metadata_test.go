@@ -45,7 +45,7 @@ func TestAnilistToMediaItem(t *testing.T) {
 	if item.VoteAverage != 9.1 {
 		t.Fatalf("expected 9.1, got %v", item.VoteAverage)
 	}
-	wantGenres := []string{"Anime", "Adventure", "Drama", "Fantasy"}
+	wantGenres := []string{"Anime", "Adventure", "Drama", "Fantasy", "Ecchi"}
 	if !reflect.DeepEqual(item.Genres, wantGenres) {
 		t.Fatalf("expected genres %v, got %v", wantGenres, item.Genres)
 	}
