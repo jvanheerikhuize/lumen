@@ -30,6 +30,32 @@ Lumen compiles and ships as a single self-contained binary with the frontend bun
 
 ---
 
+## Native controls
+
+Every raw `<button>`, `<input>` and `<select>` left in `src/components` (no `<select>` remains). `tests/nativeControls.test.ts` compares the counts per file with this table: change the two together.
+
+| Group | File | Count | Controls and reason |
+| :--- | :--- | ---: | :--- |
+| Kept on purpose | `VideoPlayerModal.tsx` | 25 | Player controls, menu items and the seek and volume ranges, with the player's own `player-*` and scrubber styling. |
+| Kept on purpose | `CastBar.tsx` | 6 | Cast remote buttons and its position and volume ranges, matching the player. |
+| Kept on purpose | `Navbar.tsx` | 3 | Content rows: title results, channel results and household members. |
+| Kept on purpose | `MediaDetailModal.tsx` | 2 | Content rows: episodes and sources. |
+| Kept on purpose | `PosterCard.tsx` | 2 | Overlays on the artwork: play and remove from Continue Watching. |
+| Kept on purpose | `LiveChannelsGrid.tsx` | 1 | Overlay on the channel card: favorite. |
+| Kept on purpose | `Modal.tsx` | 1 | Overlay: close button of the dialog. |
+| Kept on purpose | `ProfileManagerModal.tsx` | 2 | Avatar color swatches. |
+| Kept on purpose | `Logo.tsx` | 1 | Shell around the logo, which links home. |
+| Waiting for the design system | `Navbar.tsx` | 2 | Clearable search field: input and clear button. |
+| Waiting for the design system | `LiveChannelsGrid.tsx` | 2 | Clearable search field: input and clear button. |
+| Waiting for the design system | `SelectDropdown.tsx` | 4 | Filterable select: trigger, filter input, clear button and option. |
+| Waiting for the design system | `Navbar.tsx` | 2 | Native form submission: new member name and its submit button. |
+| Waiting for the design system | `Navbar.tsx` | 1 | Menu state on `ui-button`: profile menu trigger (`aria-expanded`). |
+| Undecided by the owner | `HeroBanner.tsx` | 3 | Hero actions: Play, More info and Surprise me. |
+| Undecided by the owner | `MediaDetailModal.tsx` | 1 | Detail Play. |
+| Undecided by the owner | `Navbar.tsx` | 3 | Section tabs, Kids toggle for a new member and Settings. |
+
+---
+
 ## Directory Layout
 
 - `cmd/lumen/main.go` — Single-binary entrypoint (`HOST`, `PORT`, `LUMEN_DATA_DIR`, `LUMEN_CAST_BASE`).
